@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frontend Frameworks</title>
+<meta name="claude:search" content="An animated explainer series on how frontend tools work under the hood: React rendering and reconciliation, the TypeScript compiler pipeline, and Angular signals with zoneless change detection. Each chapter is a diagram where a magenta token carries real code and calls between the parts, with clickable steps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:930px;position:relative}
+.route::before{content:"";position:absolute;left:16.7%;right:16.7%;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>Frontend frameworks</h1>
+<p>Frameworks exist to keep the screen in sync with your data. React re-runs components and diffs the result; Angular tracks exactly which values changed; TypeScript sits underneath both, catching mistakes before the code ever runs.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#react"><i>1</i><strong>React</strong><span>UI library</span></a></li><li><a href="#typescript"><i>2</i><strong>TypeScript</strong><span>types for JavaScript</span></a></li><li><a href="#angular"><i>3</i><strong>Angular</strong><span>full framework</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="react"><div class="wrap">
+<h2>1. React: render, reconcile, commit</h2>
+<p class="lede">In React the UI is a function of state. When state changes, React calls your components again, compares the new description of the UI with the previous one, and changes only the parts of the real page that differ.</p>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 24px"><a class="more" style="margin:0" href="frontend-lifecycle.html#vdom">The virtual DOM →</a><a class="more" style="margin:0" href="frontend-lifecycle.html#reactlife">React lifecycle and render order →</a></div>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="react"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A click calls a state setter; the scheduler re-renders the component, which returns a new element tree; the Fiber reconciler diffs it, the commit phase updates one DOM text node, then effects run."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Virtual DOM</dt><dd>The tree of plain JavaScript objects your components return. Cheap to create and compare, unlike the real DOM.</dd><dt>Hooks</dt><dd>Functions such as useState and useEffect that give function components state and side effects. They must be called in the same order on every render.</dd><dt>Server Components</dt><dd>Components that render on the server and send only their output, so their code and data fetching never reach the browser bundle.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="typescript"><div class="wrap">
+<h2>2. TypeScript: checked, then erased</h2>
+<p class="lede">TypeScript is JavaScript plus a type system that exists only at build time. The compiler parses your code, works out the type of every expression, reports mistakes, then removes the types and outputs plain JavaScript.</p>
+<a class="more" href="typescript-deep.html">Deep dive: narrowing, and types at the boundaries →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="typescript"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="cart.ts goes through the parser, binder, type checker and emitter; the checker reports an error to the editor and CI, and the emitter writes cart.js and cart.d.ts, which run in a browser or Node."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Structural typing</dt><dd>Types are compatible if their shapes match, regardless of their names. Unlike Java or C#.</dd><dt>Type erasure</dt><dd>No type information survives into the JavaScript output, so types cannot be checked at runtime.</dd><dt>strict mode</dt><dd>The tsconfig setting that turns on null checks and other safety rules. Use it for any new project.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="angular"><div class="wrap">
+<h2>3. Angular: signals and change detection</h2>
+<p class="lede">Angular is a complete framework: components, dependency injection, routing, forms and an HTTP client in one. Its modern core is signals, values that know who reads them, so Angular can update exactly the parts of the page that depend on a change.</p>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 24px"><a class="more" style="margin:0" href="frontend-lifecycle.html#nglife">Angular lifecycle hooks and their order →</a><a class="more" style="margin:0" href="frontend-lifecycle.html#vdom">Why Angular has no virtual DOM →</a></div>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="angular"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A service is injected into a component; a click handler sets a signal, which notifies the zoneless scheduler; only the dirty component views are checked and one DOM binding is patched."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Signal</dt><dd>A reactive value: read it by calling it, as in count(); change it with set() or update(). computed() derives new signals from others.</dd><dt>Zoneless</dt><dd>Running without zone.js, the library that used to patch every async browser API so Angular could guess when to check for changes. The default for new apps since Angular 21.</dd><dt>OnPush</dt><dd>A change detection mode that checks a component only when its inputs, events or signals change. The default for new components since Angular 22.</dd></dl></div></div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Versions checked in December 2026: React 19.3, React Compiler 1.0, TypeScript 7.0, Angular 22. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git Explained</title>
+<meta name="claude:search" content="An animated explainer series on how Git works: how commits are stored as content-addressed objects, how branches, merge and rebase shape history, and how fetch, pull, push and pull requests share work. Each chapter is a diagram with clickable steps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:930px;position:relative}
+.route::before{content:"";position:absolute;left:16.7%;right:16.7%;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>Git</h1>
+<p>Git is a small database of snapshots linked by hashes, plus movable name tags called branches. Once you see those two ideas, commands that seemed magical, such as rebase, reset and reflog, become simple pointer moves.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#gitobjects"><i>1</i><strong>Commits</strong><span>the object store</span></a></li><li><a href="#gitbranch"><i>2</i><strong>Branches</strong><span>merge and rebase</span></a></li><li><a href="#gitremote"><i>3</i><strong>Remotes</strong><span>fetch, pull, push</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="gitobjects"><div class="wrap">
+<h2>1. What a commit really is</h2>
+<p class="lede">Behind every commit are three kinds of object stored under .git: blobs for file contents, trees for folders, and commits that tie a tree to its history. Branches are just names pointing at commits.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="gitobjects"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="git add moves a file from the working tree to the index and stores a blob; git commit writes a tree and a commit, then moves the main branch pointer; switching branches rewrites the working tree."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>HEAD</dt><dd>The name of where you are: usually a branch, which in turn names a commit.</dd><dt>Index</dt><dd>The staging area: the exact snapshot the next commit will record.</dd><dt>reflog</dt><dd>A local log of where HEAD and branches have pointed, which makes most mistakes recoverable for about 90 days.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="gitbranch"><div class="wrap">
+<h2>2. Branches, merge and rebase</h2>
+<p class="lede">When two lines of work diverge, there are two ways to bring them back together: merge them with a commit that has two parents, or rebase one so it looks as if it had started from the latest commit.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="gitbranch"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A feature branch splits from main at C2 while main gains C3; merging creates commit M with two parents, while rebasing instead replays F1 and F2 as new commits on top of C3."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Fast-forward</dt><dd>When the target branch has no new commits, merging just moves its pointer forward; no merge commit is needed.</dd><dt>Conflict</dt><dd>Both sides changed the same lines. Git stops and asks you to choose; resolve, add the files and continue.</dd><dt>Interactive rebase</dt><dd>git rebase -i lets you reorder, squash, edit or drop commits on your own branch before sharing it.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="gitremote"><div class="wrap">
+<h2>3. Remotes: fetch, pull, push</h2>
+<p class="lede">Every clone is a complete repository. Remotes are other copies you exchange commits with, and remote-tracking branches like origin/main record where they were the last time you looked.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="gitremote"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A teammate pushes to origin; you fetch into origin/main, integrate it into your branch, push your feature branch, open a pull request, and it is merged into main."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>origin</dt><dd>The default name for the remote you cloned from.</dd><dt>Upstream</dt><dd>The remote branch your local branch tracks, set with push -u; it is what git pull and git status compare against.</dd><dt>--force-with-lease</dt><dd>A safer force push that refuses if the remote branch moved since you last fetched it.</dd></dl></div></div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Git 3.0, still unreleased as of December 2026, plans SHA-256 hashes and main as the default branch name for new repositories. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

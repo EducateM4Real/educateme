@@ -3,7 +3,11 @@
 Animated diagrams that follow one request at a time through common systems.
 
 - `index.html`: overview with three diagrams (life of a database query, Kubernetes, SAML single sign-on), linking to the series pages
-- `containers.html`: container orchestration series (Docker, Kubernetes), with deep dives in `docker-deep.html` and `kubernetes-deep.html`
+- `containers.html`: container orchestration series (Docker, Kubernetes), with deep dives in `docker-deep.html` (including a command cheat sheet) and `kubernetes-deep.html` (including troubleshooting: where a pod's life breaks, debugging inside a pod, and a symptom → cause → fix table)
+- `frontend.html`: frontend frameworks series: React (render, reconcile, commit), TypeScript (checked, then erased), Angular (signals and change detection)
+  - `frontend-lifecycle.html`: how React and Angular render: the virtual DOM, React's render and effect order, Angular's lifecycle hook order
+  - `typescript-deep.html`: TypeScript narrowing and exhaustiveness, and validating outside data at the boundary (unknown + Zod)
+- `git.html`: Git series: what a commit really is, branches with merge and rebase, remotes with fetch, pull and push
 - `databases.html`: a six-chapter database series, from basics to scale
   1. Tables, keys and joins
   2. Indexes: from scan to seek
@@ -41,3 +45,7 @@ Open any HTML file in a browser. There is no build step and no dependencies apar
      Optional `also: [[a, b, m], ...]` sends parallel tokens; `mark: {id: 'bad'|'warn'|'lead'|'off'|''}` changes node states from that step on.
      `{ph: 'Heading'}` starts a new phase in the step list.
 2. Add a `<section>` containing `<div class="card fig" data-k="yourKey">` (copy an existing section).
+
+## Tools
+
+The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.

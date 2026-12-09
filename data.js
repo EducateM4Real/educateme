@@ -1,5 +1,186 @@
 /* Diagram data for EducateMe explainers. See engine.js for the format. */
 window.DIAGRAMS={
+vdom:{
+ zones:[{x:205,y:12,w:180,h:416,t:'In memory (cheap)'},{x:455,y:12,w:257,h:416,t:'Browser'}],
+ nodes:{state:{x:8,y:190,w:150,h:62,t:'State change',s:'qty: 3 → 4'},newv:{x:220,y:60,w:150,h:62,t:'New virtual tree',s:'plain JS objects'},oldv:{x:220,y:320,w:150,h:62,t:'Previous tree',s:'from last render'},dom:{x:470,y:44,w:190,h:62,t:'Real DOM',s:'expensive to change'},diff:{x:470,y:190,w:190,h:62,t:'Diff',s:'compare node by node'}},
+ steps:[
+ {ph:'Why a virtual DOM exists'},
+ {a:'state',b:'newv',m:'setQty(4)',h:'Describe the whole UI again',p:'React re-runs the components and gets a fresh tree of plain objects, such as { type: "span", props: { children: "4" } }. Creating objects is cheap; changing the real DOM triggers style, layout and paint work, which is not.'},
+ {a:'newv',b:'diff',m:'new tree',h:'Compare it…',p:'The new description goes to the reconciler.'},
+ {a:'oldv',b:'diff',m:'previous tree',h:'…with the previous one',p:'React compares level by level in linear time, using two rules: the same element type in the same place is kept and its props compared; a different type replaces the whole subtree. Children in lists are matched by key.'},
+ {a:'diff',b:'dom',m:'span.textContent = "4"',h:'Patch only what changed',p:'One DOM write instead of rebuilding the list. Untouched elements keep their focus, scroll position and typed text.'},
+ {a:'newv',b:'oldv',m:'becomes the previous tree',h:'Keep it for next time',p:'Inside React these are the “current” and “work-in-progress” Fiber trees, which swap roles after each commit.'},
+ {ph:'Why keys matter'},
+ {a:'diff',b:'dom',m:'new item at top: 1 insert',h:'Lists need stable keys',p:'Insert an item at the top of a list. Matched by index, every row looks changed and is rewritten, and an input’s text can jump to the wrong row. With key={item.id}, React sees one new row and inserts just that. Avoid array indexes as keys for lists that change order.'},
+ {ph:'Angular takes another route'},
+ {a:'state',b:'dom',m:'compiled update: no tree to diff',h:'No virtual DOM in Angular',p:'Angular compiles each template into instructions that create the DOM once, then on each check compare every binding’s value with its previous value and write only the changed ones. Signals narrow which components get checked. Svelte and Solid also compile to direct DOM updates.'}
+ ]},
+tsnarrow:{
+ zones:[{x:205,y:12,w:220,h:416,t:'Code the checker follows'},{x:455,y:12,w:257,h:416,t:'Type of x at that point'}],
+ nodes:{code:{x:8,y:200,w:170,h:62,t:'label(x)',s:'string | number | null'},g1:{x:215,y:60,w:200,h:56,t:'if (x === null) return',s:'early exit'},g2:{x:215,y:150,w:200,h:56,t:'typeof x === "string"',s:'if branch'},g3:{x:215,y:240,w:200,h:56,t:'else',s:'what is left'},g4:{x:215,y:330,w:200,h:56,t:'switch (shape.kind)',s:'default branch'},t1:{x:470,y:60,w:190,h:56,t:'string | number',s:'null removed'},t2:{x:470,y:150,w:190,h:56,t:'string',s:'x.toUpperCase() ok'},t3:{x:470,y:240,w:190,h:56,t:'number',s:'x.toFixed(2) ok'},t4:{x:470,y:330,w:190,h:56,t:'never',s:'every case handled'}},
+ steps:[
+ {ph:'One variable, different types on different lines'},
+ {a:'code',b:'g1',m:'x: string | number | null',h:'Start from a union',p:'The parameter could be any of three things. Calling x.toUpperCase() here is an error: it might be a number or null.'},
+ {a:'g1',b:'t1',m:'after the return',h:'Early returns remove possibilities',p:'TypeScript follows control flow. After if (x === null) return, null is impossible for the rest of the function, so x is now string | number.'},
+ {a:'g2',b:'t2',m:'inside the if',h:'typeof narrows',p:'Inside if (typeof x === "string"), x is a string and string methods are allowed. instanceof, the in operator, equality checks and truthiness checks narrow the same way.'},
+ {a:'g3',b:'t3',m:'in the else',h:'The rest is what remains',p:'Only number is left, so in the else branch x is a number. No cast needed anywhere.'},
+ {ph:'Objects: discriminated unions'},
+ {a:'code',b:'g4',m:'type Shape = Circle | Square',h:'Switch on a literal field',p:'Give each object type a literal kind field ("circle", "square"). Inside case "circle" the shape is a Circle and shape.radius is allowed.'},
+ {a:'g4',b:'t4',m:'const _: never = shape',h:'Exhaustiveness checks',p:'In the default branch nothing is left, so the type is never. Assigning it to a never variable means that adding a Triangle later turns every switch that forgets it into a compile error.'}
+ ]},
+tsboundary:{
+ zones:[{x:205,y:12,w:180,h:416,t:'The boundary'},{x:455,y:12,w:257,h:416,t:'Outcomes'}],
+ init:{crash:'off'},
+ nodes:{api:{x:8,y:44,w:130,h:62,t:'External API',s:'returns JSON'},anyv:{x:220,y:44,w:150,h:62,t:'res.json()',s:'type: any'},unknown:{x:220,y:190,w:150,h:62,t:'unknown',s:'must check first'},zod:{x:220,y:330,w:150,h:62,t:'CartSchema',s:'runtime validation'},crash:{x:470,y:44,w:190,h:62,t:'Runtime crash',s:'total.toFixed is not…'},app:{x:470,y:190,w:190,h:62,t:'Typed code',s:'a real Cart'},err:{x:470,y:330,w:190,h:62,t:'Rejected at the edge',s:'clear error'}},
+ steps:[
+ {ph:'Where types stop protecting you'},
+ {a:'api',b:'anyv',m:'GET /cart',h:'Data from outside has no type',p:'The compiler never saw this JSON. response.json() returns Promise<any>, and any switches checking off for everything it touches.'},
+ {a:'anyv',b:'crash',m:'as Cart',mark:{crash:'bad'},h:'An assertion is a promise, not a check',p:'Writing as Cart only silences the compiler. If the API sends total as a string or drops a field, nothing notices until the code crashes far from the cause.'},
+ {a:'anyv',b:'unknown',m:'treat it as unknown',mark:{crash:'off'},h:'Start from unknown',p:'unknown is the safe opposite of any: you cannot use it until you have checked what it is. Turn on strict mode and lint against explicit any.'},
+ {a:'unknown',b:'zod',m:'CartSchema.safeParse(data)',h:'Validate at the boundary',p:'A schema checks the actual shape at runtime. With Zod, type Cart = z.infer<typeof CartSchema> derives the TypeScript type from the schema, so the two can never drift apart.'},
+ {a:'zod',b:'app',m:'success: data is Cart',h:'Typed from here on',p:'Everything past this point really is a Cart, so the compiler’s guarantees hold again.'},
+ {a:'zod',b:'err',m:'failure: list of issues',h:'Fail fast and clearly',p:'Bad data is rejected where it enters, with a message saying which field is wrong. Treat environment variables, URL parameters, localStorage, form input and queue messages the same way; types generated from OpenAPI help but do not replace validation of untrusted input.'}
+ ]},
+reactlife:{
+ nodes:{trigger:{x:8,y:40,w:150,h:58,t:'Trigger',s:'mount or setState'},render:{x:180,y:40,w:150,h:58,t:'Render phase',s:'call components'},diff:{x:352,y:40,w:150,h:58,t:'Reconcile',s:'diff vs last tree'},dom:{x:524,y:40,w:180,h:58,t:'Commit: DOM',s:'insert, update, refs'},layout:{x:524,y:320,w:180,h:62,t:'useLayoutEffect',s:'sync, before paint'},paint:{x:352,y:320,w:150,h:62,t:'Browser paints',s:'pixels on screen'},effects:{x:180,y:320,w:150,h:62,t:'useEffect',s:'after paint'},unmount:{x:8,y:320,w:150,h:62,t:'Unmount',s:'cleanups'}},
+ steps:[
+ {ph:'Mounting <App> → <CartList> → <CartItem>'},
+ {a:'trigger',b:'render',m:'root.render(<App />)',h:'Mount starts at the root',p:'createRoot(el).render(<App />) schedules the first render. Nothing is on screen yet.'},
+ {a:'render',b:'diff',m:'App → CartList → CartItem',h:'Render: parents first, top-down',p:'React calls App, finds <CartList> in what it returned, calls CartList, then CartItem: depth-first, a child only renders after its parent has returned it. Render must be pure, because React may pause, repeat or discard it.'},
+ {a:'diff',b:'dom',m:'create 3 DOM elements',h:'Commit the DOM in one go',p:'On mount every element is new, so React creates and inserts them all at once and attaches refs. From here on nothing can be interrupted.'},
+ {a:'dom',b:'layout',m:'CartItem → CartList → App',h:'Layout effects: children first',p:'useLayoutEffect callbacks (and class componentDidMount) run bottom-up, so a parent can measure children that are already set up. They run before the browser paints and block it, so keep them short.'},
+ {a:'layout',b:'paint',m:'first frame',h:'The browser paints',p:'The user sees the page now.'},
+ {a:'paint',b:'effects',m:'CartItem → CartList → App',h:'Effects: children first, after paint',p:'useEffect callbacks also run bottom-up, but after paint, so they never delay the first frame. This is the place for fetching data, subscriptions and timers.'},
+ {ph:'Updating: setQty() inside CartItem'},
+ {a:'trigger',b:'render',m:'CartItem only',h:'Only the state owner and below re-render',p:'React re-renders the component whose state changed and everything under it, never its parents. Components reading a context re-render when the Provider’s value changes; React.memo or the React Compiler lets unchanged children skip.'},
+ {a:'paint',b:'effects',m:'cleanup old, then run new',h:'Cleanup before re-running',p:'For each effect whose dependencies changed, React first runs the previous cleanup, then the effect again. Effects with unchanged dependencies are skipped entirely.'},
+ {ph:'Unmounting <CartList>'},
+ {a:'effects',b:'unmount',m:'CartList → CartItem',h:'Cleanups: parents first',p:'Removing a subtree runs every layout-effect and effect cleanup in it, walking from the removed component down to its children (the reverse of mount). In development, StrictMode mounts, unmounts and remounts each component once to expose missing cleanups.'}
+ ]},
+nglife:{
+ nodes:{create:{x:8,y:40,w:150,h:58,t:'Create',s:'constructor, inject()'},changes:{x:180,y:40,w:150,h:58,t:'ngOnChanges',s:'inputs set or changed'},init:{x:352,y:40,w:150,h:58,t:'ngOnInit',s:'once, inputs ready'},docheck:{x:524,y:40,w:180,h:58,t:'ngDoCheck',s:'every check'},content:{x:524,y:320,w:180,h:62,t:'AfterContent…',s:'Init (once), Checked'},child:{x:352,y:320,w:150,h:62,t:'Child components',s:'same sequence, fully'},view:{x:180,y:320,w:150,h:62,t:'AfterView…',s:'Init (once), Checked'},render:{x:8,y:320,w:150,h:62,t:'afterNextRender',s:'whole app, browser'},destroy:{x:200,y:180,w:150,h:58,t:'ngOnDestroy',s:'or DestroyRef'}},
+ steps:[
+ {ph:'First render of <cart-page> with <cart-item> in its template'},
+ {a:'create',b:'changes',m:'CartPage: inputs bound',h:'Create, then inputs',p:'The constructor (or inject() in field initialisers) is for getting dependencies only: inputs are not set yet. ngOnChanges receives a SimpleChanges object each time a bound input changes, the first time just before ngOnInit.'},
+ {a:'changes',b:'init',m:'CartPage',h:'ngOnInit, exactly once',p:'Inputs are available now, so this is where to start loading data. These “before” hooks run on the parent before any of its children.'},
+ {a:'init',b:'docheck',m:'CartPage',h:'ngDoCheck on every check',p:'Runs every time Angular checks this component, for custom change detection. With signals it is rarely needed.'},
+ {a:'docheck',b:'content',m:'projected <ng-content> ready',h:'AfterContentInit, AfterContentChecked',p:'Content passed in from the parent’s template (<ng-content>) has been checked, and contentChild() and @ContentChild queries are set.'},
+ {a:'content',b:'child',m:'render CartPage’s own template',h:'Children run their whole sequence',p:'Angular now processes CartPage’s template. Each child, here CartItem, goes through ngOnChanges, ngOnInit, ngDoCheck, AfterContent and AfterView completely, before the parent continues.'},
+ {a:'child',b:'view',m:'CartPage AfterViewInit',h:'AfterViewInit, AfterViewChecked: after children',p:'The parent’s own view and all child views are ready, and viewChild() and @ViewChild are set. Do not change bound state here: in development that triggers ExpressionChangedAfterItHasBeenCheckedError.'},
+ {a:'view',b:'render',m:'every component rendered',h:'afterNextRender, afterEveryRender',p:'These run once Angular has rendered every component and written the DOM, in the browser only (never during server-side rendering). Use them to measure the DOM or start third-party libraries.'},
+ {ph:'Later'},
+ {a:'render',b:'destroy',m:'component removed',h:'ngOnDestroy',p:'Unsubscribe and clear timers here, or register cleanup with inject(DestroyRef).onDestroy(); takeUntilDestroyed() ends RxJS subscriptions automatically. Signals and effect()s created in the component are cleaned up for you.'}
+ ]},
+react:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Render phase'},{x:455,y:12,w:257,h:416,t:'Reconcile and commit'}],
+ nodes:{user:{x:8,y:190,w:150,h:62,t:'Browser event',s:'click on +1'},sched:{x:220,y:60,w:150,h:62,t:'Scheduler',s:'batches updates'},comp:{x:220,y:200,w:150,h:62,t:'Component',s:'Cart(props, state)'},vtree:{x:470,y:44,w:190,h:56,t:'New element tree',s:'JSX → plain objects'},recon:{x:470,y:136,w:190,h:56,t:'Reconciler (Fiber)',s:'diff vs last tree'},commit:{x:470,y:228,w:190,h:56,t:'Commit phase',s:'apply DOM changes'},dom:{x:470,y:320,w:190,h:56,t:'Real DOM',s:'one text node changes'}},
+ steps:[
+ {ph:'One state update, end to end'},
+ {a:'user',b:'sched',m:'setCount(c + 1)',h:'An event changes state',p:'State lives inside React, not in your variables. Calling the setter queues an update and asks React to re-render; several updates in one event are batched into one render.'},
+ {a:'sched',b:'comp',m:'re-render Cart',h:'React schedules a render',p:'React decides when to render. Urgent updates such as typing go first; updates wrapped in startTransition can be paused and resumed, which is what concurrent rendering means.'},
+ {a:'comp',b:'vtree',m:'return <JSX/>',h:'Your component runs again',p:'A component is a function. React calls it with the latest props and state, and hooks like useState return values tied to their call order. The JSX it returns compiles to plain objects describing the UI. Rendering must be pure: no side effects here.'},
+ {a:'vtree',b:'recon',m:'compare with last tree',h:'Reconciliation',p:'The Fiber reconciler walks the new tree against the previous one. Same element type and key: update in place. Different type: throw the subtree away and build a new one. Keys tell list items apart.'},
+ {a:'recon',b:'commit',m:'1 change: "3" → "4"',h:'Compute the minimal changes',p:'The render phase only produces a list of changes; it touches no DOM yet, so React can interrupt it safely.'},
+ {a:'commit',b:'dom',m:'nodeValue = "4"',h:'Commit to the DOM',p:'The commit phase is synchronous: all changes apply at once, so the screen never shows half an update.'},
+ {a:'commit',b:'comp',m:'run effects',h:'Then effects run',p:'useLayoutEffect runs before the browser paints, useEffect after. Effects are for syncing with things outside React: fetching data, subscriptions, timers.'},
+ {ph:'Skipping work'},
+ {a:'sched',b:'comp',m:'props unchanged: skip',h:'Memoization',p:'By default a parent’s re-render re-renders all its children. React.memo, useMemo and useCallback let unchanged parts skip work; React Compiler (stable since 1.0 in October 2025) inserts that memoization automatically at build time.'}
+ ]},
+typescript:{
+ zones:[{x:205,y:12,w:180,h:416,t:'The compiler (tsc)'},{x:455,y:12,w:257,h:416,t:'Outputs'}],
+ nodes:{src:{x:8,y:190,w:150,h:62,t:'cart.ts',s:'your source'},parser:{x:220,y:44,w:150,h:56,t:'Parser',s:'text → syntax tree'},binder:{x:220,y:136,w:150,h:56,t:'Binder',s:'names → declarations'},checker:{x:220,y:228,w:150,h:56,t:'Type checker',s:'infer + check'},emitter:{x:220,y:320,w:150,h:56,t:'Emitter',s:'strip types'},errors:{x:470,y:44,w:190,h:56,t:'Editor and CI',s:'errors, exit code'},dts:{x:470,y:136,w:190,h:56,t:'cart.d.ts',s:'types for other code'},js:{x:470,y:228,w:190,h:56,t:'cart.js',s:'plain JavaScript'},runtime:{x:470,y:320,w:190,h:56,t:'Browser or Node',s:'runs JavaScript only'}},
+ steps:[
+ {ph:'From .ts to running code'},
+ {a:'src',b:'parser',m:'let total: number',h:'Parse',p:'Source text becomes an abstract syntax tree. TypeScript’s syntax is JavaScript’s plus type annotations, interfaces and generics.'},
+ {a:'parser',b:'binder',m:'syntax tree',h:'Bind',p:'The binder connects every name to its declaration: which total is meant, across scopes, files and imports.'},
+ {a:'binder',b:'checker',m:'symbols',h:'Check types',p:'Typing is structural: a value fits a type if it has the required shape, whatever it is called. Inference fills in most types, and checks like typeof or if (x) narrow a type inside a branch.'},
+ {a:'checker',b:'errors',m:'TS2322: string → number',mark:{errors:'bad'},h:'Report errors',p:'Errors appear as red squiggles in the editor (the same checker runs as a language service) and as a non-zero exit code in CI. By default JavaScript is still emitted unless noEmitOnError is set.'},
+ {a:'checker',b:'emitter',m:'checked program',mark:{errors:''},h:'Emit',p:'Once the code is fixed, the emitter writes output for the target JavaScript version you configured.'},
+ {a:'emitter',b:'js',m:'types erased',h:'Types disappear',p:'The output is ordinary JavaScript with the annotations removed. Nothing checks types at runtime, so validate outside data (JSON from APIs, form input) with a schema library such as Zod.'},
+ {a:'emitter',b:'dts',m:'declarations',h:'Declaration files',p:'.d.ts files carry the types alongside the JavaScript, so other projects get type checking and autocomplete for your library.'},
+ {a:'js',b:'runtime',m:'just JavaScript',h:'Runs wherever JavaScript runs',p:'Bundlers (Vite, esbuild) and recent Node versions often strip types without checking them, so run tsc --noEmit in CI. TypeScript 7.0 (July 2026) moved the compiler to a native Go implementation, typically about 10 times faster, with the same language.'}
+ ]},
+angular:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Component'},{x:455,y:12,w:257,h:416,t:'Change detection'}],
+ init:{},
+ nodes:{user:{x:8,y:190,w:150,h:62,t:'Click event',s:'(click)="add()"'},signal:{x:220,y:44,w:150,h:62,t:'Signals',s:'count → total'},comp:{x:220,y:190,w:150,h:62,t:'CartComponent',s:'count = signal(3)'},di:{x:220,y:330,w:150,h:62,t:'Injector',s:'CartService'},sched:{x:470,y:44,w:190,h:62,t:'Scheduler',s:'zoneless, notified'},tree:{x:470,y:190,w:190,h:62,t:'Component tree',s:'dirty views only'},dom:{x:470,y:330,w:190,h:62,t:'DOM',s:'{{ total() }} updated'}},
+ steps:[
+ {ph:'Wiring the app'},
+ {a:'di',b:'comp',m:'inject(CartService)',h:'Dependency injection',p:'Angular creates services and hands them to components through a hierarchy of injectors. providedIn: \'root\' gives one shared instance for the whole app.'},
+ {ph:'One click with signals'},
+ {a:'user',b:'comp',m:'(click)="add()"',h:'A template event',p:'Templates are compiled ahead of time into instructions that create the DOM and update individual bindings; there is no template parsing in the browser.'},
+ {a:'comp',b:'signal',m:'count.set(4)',h:'Write a signal',p:'A signal holds a value and tracks who reads it. computed() derives values such as total lazily; effect() runs side effects when what it reads changes.'},
+ {a:'signal',b:'sched',m:'readers are dirty',h:'Signals notify Angular',p:'New apps run without zone.js since Angular 21: instead of patching every async API to guess when something changed, Angular schedules work when signals change, template events fire or AsyncPipe emits.'},
+ {a:'sched',b:'tree',m:'check marked views',h:'Targeted change detection',p:'Since Angular 22, components default to OnPush: only views that read a changed signal, or got an event or new input, are checked. The rest of the tree is skipped.'},
+ {a:'tree',b:'dom',m:'patch the binding',h:'Patch the DOM',p:'Compiled update instructions compare each binding’s new value with the old one and write only what changed. RxJS still fits for event streams and HTTP, bridged with toSignal().'}
+ ]},
+gitobjects:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Staging'},{x:455,y:12,w:257,h:416,t:'.git object store'}],
+ nodes:{wd:{x:8,y:190,w:150,h:62,t:'Working tree',s:'files you edit'},index:{x:220,y:190,w:150,h:62,t:'Index',s:'the staging area'},ref:{x:470,y:44,w:190,h:56,t:'main → c3f1',s:'branch = pointer'},commit:{x:470,y:136,w:190,h:56,t:'commit c3f1',s:'tree, parent, message'},tree:{x:470,y:228,w:190,h:56,t:'tree 5b0e',s:'folder listing'},blob:{x:470,y:320,w:190,h:56,t:'blob 8a2c',s:'file contents'}},
+ steps:[
+ {ph:'git add'},
+ {a:'wd',b:'index',m:'git add cart.js',h:'Stage a snapshot of the file',p:'git add hashes the file’s current contents and records path → object in the index. Edit the file again and the staged version stays as it was.'},
+ {a:'index',b:'blob',m:'store contents as blob',h:'Content-addressed storage',p:'An object’s name is the hash of its contents (SHA-1 today; Git 3.0 plans SHA-256 for new repositories). Identical content is stored once, however many files or commits use it.'},
+ {ph:'git commit'},
+ {a:'index',b:'tree',m:'write tree',h:'Write a tree',p:'A tree lists names, modes and object hashes for one folder. Git stores snapshots, not diffs: unchanged files simply point at the blobs they already had.'},
+ {a:'tree',b:'commit',m:'commit = tree + parent',h:'Write the commit',p:'The commit records its tree, its parent commit(s), author, time and message. Because each commit includes its parent’s hash, changing anything in history changes every later hash.'},
+ {a:'commit',b:'ref',m:'main → c3f1',h:'Move the branch',p:'A branch is just a name holding a commit hash, and HEAD names the branch you are on. Creating a branch writes one small reference; nothing is copied.'},
+ {a:'ref',b:'wd',m:'git switch: rewrite files',h:'Switching branches',p:'git switch (or checkout) reads the target commit’s tree and rewrites the working tree and index to match. Uncommitted changes that would be overwritten stop the switch.'}
+ ]},
+gitbranch:{
+ zones:[{x:8,y:20,w:704,h:110,t:'main'},{x:8,y:300,w:704,h:110,t:'feature'}],
+ init:{m:'off',f1r:'off',f2r:'off'},
+ nodes:{c1:{x:20,y:52,w:100,h:56,t:'C1',s:'main'},c2:{x:150,y:52,w:100,h:56,t:'C2',s:'main'},c3:{x:280,y:52,w:100,h:56,t:'C3',s:'main'},m:{x:480,y:192,w:130,h:56,t:'M',s:'merge commit'},f1:{x:280,y:332,w:100,h:56,t:'F1',s:'feature'},f2:{x:410,y:332,w:100,h:56,t:'F2',s:'feature'},f1r:{x:400,y:52,w:120,h:56,t:'F1′',s:'feature, rebased'},f2r:{x:545,y:52,w:120,h:56,t:'F2′',s:'feature, rebased'}},
+ steps:[
+ {ph:'Diverging history'},
+ {a:'c1',b:'c2',m:'commit',h:'Main has history',p:'Each commit points back to its parent; arrows here show the order they were made.'},
+ {a:'c2',b:'f1',m:'switch -c feature, commit',h:'Branch off',p:'feature starts at C2. New commits F1 and F2 move only the feature branch.'},
+ {a:'f1',b:'f2',m:'commit',h:'Work on the branch',p:'Meanwhile nothing happens to main because of this work.'},
+ {a:'c2',b:'c3',m:'someone else commits',h:'Main moves on',p:'A teammate’s change lands on main as C3. The two lines of work have diverged from their common ancestor C2.'},
+ {ph:'Option 1: merge'},
+ {a:'f2',b:'m',m:'git merge feature',also:[['c3','m','']],mark:{m:'lead'},h:'A merge commit',p:'Git does a three-way merge of C3 and F2 against their common ancestor C2 and records the result as M, a commit with two parents. History shows exactly what happened, and conflicts are resolved once, in M.'},
+ {ph:'Option 2: rebase instead'},
+ {a:'c3',b:'f1r',m:'git rebase main',mark:{m:'off',f1r:''},h:'Replay the commits',p:'Rebase re-applies F1’s changes on top of C3 as a brand new commit F1′, with a new hash.'},
+ {a:'f1r',b:'f2r',m:'replay F2',mark:{f2r:'',f1:'off',f2:'off'},h:'A straight line, new hashes',p:'F2′ follows, giving a linear history; main can then fast-forward to it. The originals F1 and F2 are abandoned (recoverable via git reflog). Never rebase commits others have already pulled; if you must update a pushed branch, use git push --force-with-lease.'}
+ ]},
+gitremote:{
+ zones:[{x:8,y:12,w:377,h:416,t:'Your computer'},{x:455,y:12,w:257,h:416,t:'Server and team'}],
+ nodes:{wd:{x:20,y:190,w:150,h:62,t:'Your branches',s:'main, feature'},rt:{x:220,y:330,w:150,h:62,t:'origin/main',s:'remote-tracking'},pr:{x:470,y:44,w:190,h:62,t:'Pull request',s:'review + CI'},origin:{x:470,y:190,w:190,h:62,t:'origin (GitHub)',s:'shared repository'},mate:{x:470,y:330,w:190,h:62,t:'Teammate',s:'their clone'}},
+ steps:[
+ {ph:'Staying in sync'},
+ {a:'mate',b:'origin',m:'push to main',h:'Someone else pushes',p:'The shared repository is just another Git repository. Its main has moved; yours has not.'},
+ {a:'origin',b:'rt',m:'git fetch',h:'Fetch downloads, changes nothing',p:'fetch copies new commits and updates origin/main, a read-only bookmark of where the remote was. Your own branches and files are untouched.'},
+ {a:'rt',b:'wd',m:'merge or rebase origin/main',h:'Pull = fetch + integrate',p:'git pull is fetch followed by a merge, or a rebase if pull.rebase is set. Doing the two steps separately lets you look before you integrate.'},
+ {ph:'Sharing your work'},
+ {a:'wd',b:'origin',m:'git push -u origin feature',h:'Push your branch',p:'push sends the objects the remote lacks and asks it to move the branch. It is rejected if that would not be a fast-forward, meaning someone pushed first: fetch, integrate, push again.'},
+ {a:'origin',b:'pr',m:'open pull request',h:'Review on the forge',p:'Pull requests are a GitHub or GitLab feature, not part of Git. CI runs, reviewers comment, and branch protection can require both before merging.'},
+ {a:'pr',b:'origin',m:'merge into main',h:'Merge the change',p:'Forges offer a merge commit, squash (one commit), or rebase-and-merge. Everyone else gets it with their next fetch.'}
+ ]},
+kfail:{
+ nodes:{create:{x:8,y:40,w:150,h:58,t:'1. Accepted',s:'API + admission'},sched:{x:180,y:40,w:150,h:58,t:'2. Scheduled',s:'node chosen'},pull:{x:352,y:40,w:150,h:58,t:'3. Image pulled',s:'from registry'},start:{x:524,y:40,w:180,h:58,t:'4. Started',s:'container runs'},ready:{x:524,y:330,w:180,h:62,t:'5. Ready',s:'readiness probe'},svc:{x:352,y:330,w:150,h:62,t:'6. In the Service',s:'endpoints'},traffic:{x:180,y:330,w:150,h:62,t:'7. Reachable',s:'DNS, policy, route'},user:{x:8,y:330,w:150,h:62,t:'Users',s:'requests work'}},
+ steps:[
+ {ph:'Walk the pod through its life'},
+ {a:'create',b:'sched',m:'Pending: FailedScheduling',mark:{sched:'bad'},h:'Stuck in Pending',p:'kubectl describe pod shows an event like "0/5 nodes are available: Insufficient cpu". Causes: requests larger than any node has free, an untolerated taint, a nodeSelector or affinity no node matches, an unbound PersistentVolumeClaim. Fix the request or selector, or add capacity.'},
+ {a:'sched',b:'pull',m:'ImagePullBackOff',mark:{sched:'',pull:'bad'},h:'The image cannot be pulled',p:'Events say why: "manifest unknown" or "not found" (wrong name or tag), "unauthorized" or "pull access denied" (private registry: add imagePullSecrets), "429 Too Many Requests" (registry rate limit: authenticate or mirror).'},
+ {a:'pull',b:'start',m:'CrashLoopBackOff',mark:{pull:'',start:'bad'},h:'It starts, then dies',p:'kubectl logs POD --previous shows the crashed run; describe shows Last State with the exit code. 1: application error such as a missing env var or secret, or an unreachable database. 137 with OOMKilled: memory limit too low or a leak. 127: command not found. Restarts back off up to 5 minutes.'},
+ {a:'start',b:'ready',m:'Running, but 0/1 Ready',mark:{start:'',ready:'bad'},h:'Never becomes Ready',p:'Events show "Readiness probe failed": wrong port or path, or the app is still starting (add a startupProbe). Probes must not depend on a database. An over-eager liveness probe causes restart loops instead.'},
+ {a:'ready',b:'svc',m:'Service has no endpoints',mark:{ready:'',svc:'bad'},h:'Ready, but the Service is empty',p:'kubectl get endpointslices -l kubernetes.io/service-name=cart lists no pods. The Service selector does not match the pod labels, or targetPort does not match the container port.'},
+ {a:'svc',b:'traffic',m:'timeouts, 404, 502',mark:{svc:'',traffic:'bad'},h:'Not reachable',p:'Test DNS from a throwaway pod (nslookup cart.shop). Look for a default-deny NetworkPolicy, and check kubectl describe httproute for Accepted and ResolvedRefs conditions and the right hostname.'},
+ {a:'traffic',b:'user',m:'200 OK',mark:{traffic:''},h:'Healthy',p:'Work left to right through these stages: the first one that is broken is the one to fix. Everything after it is just a symptom.'}
+ ]},
+kdebug:{
+ zones:[{x:455,y:12,w:257,h:416,t:'Node'}],
+ init:{eph:'off'},
+ nodes:{you:{x:8,y:190,w:150,h:62,t:'You',s:'kubectl'},api:{x:220,y:190,w:150,h:62,t:'API server',s:'authn + RBAC'},pod:{x:470,y:44,w:190,h:62,t:'cart pod',s:'distroless image'},kubelet:{x:470,y:190,w:190,h:62,t:'kubelet',s:'runs the pod'},eph:{x:470,y:330,w:190,h:62,t:'Debug container',s:'busybox, same pod'}},
+ steps:[
+ {ph:'Getting inside a running pod'},
+ {a:'you',b:'api',m:'port-forward pod/cart 8080',h:'Port-forward',p:'Opens a tunnel from localhost:8080 through the API server and kubelet to the pod, bypassing the Service and gateway. If curl localhost:8080 works here, the problem is in front of the pod.'},
+ {a:'api',b:'kubelet',m:'stream',h:'Through the kubelet',p:'port-forward, exec, logs and debug all flow API server → kubelet, so they need RBAC rights on the pods subresources.'},
+ {a:'kubelet',b:'pod',m:'connect :8080',h:'Reach the app',p:'The connection lands inside the pod’s network namespace.'},
+ {a:'you',b:'api',m:'exec -it cart -- sh',mark:{pod:'warn'},h:'Exec, if there is a shell',p:'Minimal and distroless images have no shell or tools, which is good for security but leaves nothing to debug with.'},
+ {a:'api',b:'kubelet',m:'debug -it cart --image=busybox --target=cart',h:'Add an ephemeral container',p:'kubectl debug adds a temporary container to the running pod, sharing its network and, with --target, its process namespace. No rebuild, no restart.'},
+ {a:'kubelet',b:'eph',m:'start busybox',mark:{eph:'',pod:''},h:'Inspect from inside',p:'From the debug container: nslookup, wget localhost:8080/health, ps to see the app’s processes. kubectl debug node/NAME does the same for a node, mounting its filesystem at /host.'}
+ ]},
 docker:{
  zones:[{x:205,y:12,w:180,h:416,t:'Docker Engine'},{x:455,y:12,w:257,h:416,t:'Runtime and kernel'}],
  nodes:{cli:{x:8,y:190,w:150,h:62,t:'docker CLI',s:'you'},daemon:{x:220,y:190,w:150,h:62,t:'dockerd',s:'Engine API'},registry:{x:470,y:44,w:180,h:56,t:'Registry',s:'Docker Hub, GHCR, ECR'},containerd:{x:470,y:136,w:180,h:56,t:'containerd',s:'images + lifecycle'},runc:{x:470,y:228,w:180,h:56,t:'runc',s:'OCI runtime'},kernel:{x:470,y:320,w:180,h:56,t:'Linux kernel',s:'namespaces + cgroups'}},

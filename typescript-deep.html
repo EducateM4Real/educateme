@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypeScript Deep Dive</title>
+<meta name="claude:search" content="Deep dive: TypeScript narrowing and boundaries. An animated explainer page with 2 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="frontend.html#typescript">← Frontend frameworks</a>
+<h1>Deep dive: TypeScript narrowing and boundaries</h1>
+<p>How the checker works out a different type for the same variable line by line, and where its guarantees stop: at the edge of your program, where outside data has to be checked at runtime.</p>
+<nav class="pills" aria-label="On this page"><a href="#tsnarrow">Inference and narrowing</a><a href="#tsboundary">Types at the boundaries</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="tsnarrow"><div class="wrap">
+<h2>Inference and narrowing</h2>
+<p class="lede">You rarely write casts in good TypeScript, because the checker follows your if statements, returns and switches and narrows types as it goes.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="tsnarrow"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A parameter typed string or number or null is narrowed to string or number after an early return, to string inside a typeof check, to number in the else branch, and to never in the default branch of an exhaustive switch."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="tsboundary"><div class="wrap">
+<h2>Types at the boundaries</h2>
+<p class="lede">Types are erased before the code runs, so they cannot check data that arrives from outside. That job belongs to a runtime schema at the boundary.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="tsboundary"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="JSON from an API arrives typed as any; asserting it as Cart leads to a runtime crash, while treating it as unknown and validating it with a Zod schema yields either typed data or a clear rejection."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Ways to narrow a type</h3><div class="tbl"><table><thead><tr><th>Technique</th><th>Example</th><th>Narrows to</th></tr></thead><tbody><tr><td>typeof</td><td><code>typeof x === "string"</code></td><td>string, number, boolean, function, …</td></tr><tr><td>instanceof</td><td><code>err instanceof HttpError</code></td><td>That class</td></tr><tr><td>in</td><td><code>"radius" in shape</code></td><td>Members that have that property</td></tr><tr><td>Equality / truthiness</td><td><code>x === null</code>, <code>if (user)</code></td><td>Removes null, undefined or a literal</td></tr><tr><td>Discriminant field</td><td><code>switch (shape.kind)</code></td><td>The union member with that literal</td></tr><tr><td>Type predicate</td><td><code>function isCart(x: unknown): x is Cart</code></td><td>Whatever your function checks</td></tr><tr><td>Assertion function</td><td><code>function assert(c: unknown): asserts c</code></td><td>Everything after the call</td></tr><tr><td><code>satisfies</code></td><td><code>const cfg = {…} satisfies Config</code></td><td>Checks against a type but keeps the precise inferred type</td></tr></tbody></table></div></div><div><h3>any, unknown and never</h3><div class="tbl"><table><thead><tr><th>Type</th><th>Means</th><th>Use it for</th></tr></thead><tbody><tr><td><code>any</code></td><td>Turn type checking off</td><td>Almost never; a temporary escape hatch</td></tr><tr><td><code>unknown</code></td><td>Could be anything; check before use</td><td>Data from outside: JSON, catch errors, messages</td></tr><tr><td><code>never</code></td><td>Cannot happen</td><td>Exhaustiveness checks, functions that always throw</td></tr></tbody></table></div></div><div><h3>Compiler settings worth turning on</h3><ul><li><code>"strict": true</code>: null checks, no implicit any, strict function types.</li><li><code>"noUncheckedIndexedAccess": true</code>: <code>arr[i]</code> may be undefined.</li><li><code>"exactOptionalPropertyTypes": true</code>: optional is not the same as explicitly undefined.</li><li><code>"noImplicitOverride": true</code> and <code>"noFallthroughCasesInSwitch": true</code>.</li><li>In CI, run <code>tsc --noEmit</code>, because bundlers strip types without checking them.</li></ul></div><div><h3>Narrowing and exhaustiveness</h3><div class="codebox"><pre><code>type Shape =
+  | { kind: &quot;circle&quot;; radius: number }
+  | { kind: &quot;square&quot;; side: number };
+
+function area(shape: Shape): number {
+  switch (shape.kind) {
+    case &quot;circle&quot;:
+      return Math.PI * shape.radius ** 2;   // shape is the circle type here
+    case &quot;square&quot;:
+      return shape.side ** 2;               // and the square type here
+    default: {
+      const unreachable: never = shape;     // add a &quot;triangle&quot; and this line fails to compile
+      throw new Error(`Unknown shape: ${JSON.stringify(unreachable)}`);
+    }
+  }
+}
+
+function label(x: string | number | null): string {
+  if (x === null) return &quot;none&quot;;            // x: string | number afterwards
+  if (typeof x === &quot;string&quot;) return x.toUpperCase();
+  return x.toFixed(2);                      // x: number
+}</code></pre></div></div><div class="wide"><h3>Validating at the boundary with Zod</h3><div class="codebox"><pre><code>import { z } from &quot;zod&quot;;
+
+const CartSchema = z.object({
+  id: z.string(),
+  items: z.array(z.object({ sku: z.string(), qty: z.number().int().positive() })),
+  total: z.number(),
+});
+type Cart = z.infer&lt;typeof CartSchema&gt;;     // the type comes from the schema
+
+async function loadCart(id: string): Promise&lt;Cart&gt; {
+  const res = await fetch(`/api/cart/${id}`);
+  const data: unknown = await res.json();   // unknown, not any
+  const parsed = CartSchema.safeParse(data);
+  if (!parsed.success) {
+    throw new Error(`Bad cart from API: ${parsed.error.message}`);
+  }
+  return parsed.data;                       // a checked, typed Cart
+}</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.typescriptlang.org/docs/handbook/2/narrowing.html">TypeScript Handbook: Narrowing</a></li><li><a href="https://www.typescriptlang.org/tsconfig/">TypeScript: tsconfig reference</a></li><li><a href="https://zod.dev/">Zod documentation</a></li><li><a href="https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/">Announcing TypeScript 7.0</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for React 19, Angular 22 and TypeScript 7, checked in December 2026. <a href="frontend.html#typescript">Frontend frameworks</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>React and Angular Rendering</title>
+<meta name="claude:search" content="Deep dive: how React and Angular render. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="frontend.html#react">← Frontend frameworks</a>
+<h1>Deep dive: how React and Angular render</h1>
+<p>Why React uses a virtual DOM and how Angular manages without one, when each lifecycle hook runs, in what order across parent and child components, and how each framework gets from a change to pixels on screen. Run the logging examples at the bottom to see the order for yourself.</p>
+<nav class="pills" aria-label="On this page"><a href="#vdom">The virtual DOM</a><a href="#reactlife">React: the render and effect order</a><a href="#nglife">Angular: the lifecycle hook order</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="vdom"><div class="wrap">
+<h2>The virtual DOM</h2>
+<p class="lede">React never edits the page directly while rendering. It builds a cheap description of the UI, compares it with the last one, and applies only the difference.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="vdom"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A state change makes React build a new virtual tree, compare it with the previous tree, and patch one text node in the real DOM; keys let it insert a single list row; Angular instead updates bindings directly without a virtual tree."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="reactlife"><div class="wrap">
+<h2>React: the render and effect order</h2>
+<p class="lede">React renders top-down, then commits the DOM in one go, then runs effects bottom-up: first the synchronous layout effects, then, after the browser paints, the regular ones.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="reactlife"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An App, CartList and CartItem tree renders parent first, commits the DOM, runs layout effects child first before paint and regular effects child first after paint; an update re-renders only from the state owner down, and unmount runs cleanups parent first."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="nglife"><div class="wrap">
+<h2>Angular: the lifecycle hook order</h2>
+<p class="lede">Angular runs a fixed sequence of hooks on every component. The “before” hooks go parent first; a parent’s view hooks wait until all its children have finished.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="nglife"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A CartPage component goes through create, ngOnChanges, ngOnInit, ngDoCheck and AfterContent hooks, then its child components run their full sequence, then CartPage’s AfterView hooks run, then afterNextRender, and later ngOnDestroy."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Virtual DOM versus compiled updates</h3><div class="tbl"><table><thead><tr><th></th><th>React</th><th>Angular</th></tr></thead><tbody><tr><td>What runs on a change</td><td>Components re-run and return a new virtual tree</td><td>Compiled update code for the affected views</td></tr><tr><td>How changes are found</td><td>Diff the new tree against the previous one</td><td>Compare each binding with its previous value</td></tr><tr><td>What decides the scope</td><td>The component whose state changed, and its children</td><td>Signals, events and inputs mark views dirty (OnPush)</td></tr><tr><td>Skipping work</td><td>React.memo, useMemo, React Compiler</td><td>OnPush, signals, @defer for lazy parts</td></tr><tr><td>Lists</td><td>key prop</td><td>track expression in @for</td></tr></tbody></table></div></div><div class="wide"><h3>React: hooks, their class equivalents, and when they run</h3><div class="tbl"><table><thead><tr><th>Hook</th><th>Class component equivalent</th><th>Runs</th></tr></thead><tbody><tr><td>Component function body</td><td><code>render()</code></td><td>Every render, parents before children; must be pure</td></tr><tr><td><code>useState</code> / <code>useReducer</code></td><td><code>this.state</code> / <code>setState</code></td><td>Initial value on first render only; setter schedules a re-render</td></tr><tr><td><code>useLayoutEffect</code></td><td><code>componentDidMount</code>, <code>componentDidUpdate</code></td><td>After DOM changes, before paint; children before parents</td></tr><tr><td><code>useEffect</code></td><td>(no exact equivalent)</td><td>After paint; children before parents; skipped if dependencies are unchanged</td></tr><tr><td>Effect cleanup function</td><td><code>componentWillUnmount</code></td><td>Before the effect re-runs, and on unmount (parent first)</td></tr><tr><td><code>useMemo</code> / <code>React.memo</code></td><td><code>shouldComponentUpdate</code></td><td>Lets unchanged values or children skip work; React Compiler adds this automatically</td></tr><tr><td><code>useInsertionEffect</code></td><td>(none)</td><td>Before layout effects; only for CSS-in-JS libraries</td></tr></tbody></table></div></div><div><h3>React: order with a parent and a child</h3><div class="tbl"><table><thead><tr><th>Event</th><th>Order</th></tr></thead><tbody><tr><td>Mount: render</td><td>Parent → Child</td></tr><tr><td>Mount: layout effects</td><td>Child → Parent</td></tr><tr><td>Mount: effects</td><td>Child → Parent</td></tr><tr><td>Update of the parent’s state</td><td>Parent re-renders → Child re-renders (unless memoized) → cleanups and effects whose dependencies changed, Child → Parent</td></tr><tr><td>Update of the child’s state</td><td>Child only; the parent does not re-render</td></tr><tr><td>Unmount: cleanups</td><td>Parent → Child</td></tr></tbody></table></div></div><div><h3>Angular: lifecycle hooks</h3><div class="tbl"><table><thead><tr><th>Hook</th><th>When</th><th>Typical use</th></tr></thead><tbody><tr><td>constructor / <code>inject()</code></td><td>Component created; inputs not set yet</td><td>Get dependencies only</td></tr><tr><td><code>ngOnChanges</code></td><td>Before ngOnInit, then whenever a bound input changes</td><td>React to specific input changes</td></tr><tr><td><code>ngOnInit</code></td><td>Once, after the first ngOnChanges</td><td>Start loading data</td></tr><tr><td><code>ngDoCheck</code></td><td>Every change detection run</td><td>Custom change checks (rare)</td></tr><tr><td><code>ngAfterContentInit</code> / <code>Checked</code></td><td>After projected content is checked</td><td>Read <code>contentChild()</code> queries</td></tr><tr><td><code>ngAfterViewInit</code> / <code>Checked</code></td><td>After its view and all child views</td><td>Read <code>viewChild()</code> queries</td></tr><tr><td><code>afterNextRender</code> / <code>afterEveryRender</code></td><td>After the whole app rendered, browser only</td><td>Measure the DOM, start third-party libraries</td></tr><tr><td><code>ngOnDestroy</code> / <code>DestroyRef</code></td><td>Just before the component is removed</td><td>Unsubscribe, clear timers</td></tr></tbody></table></div></div><div><h3>React: see the order yourself</h3><div class="codebox"><pre><code>import { useEffect, useLayoutEffect } from &quot;react&quot;;
+
+function Child() {
+  console.log(&quot;render Child&quot;);
+  useLayoutEffect(() =&gt; { console.log(&quot;layout Child&quot;); return () =&gt; console.log(&quot;layout cleanup Child&quot;); }, []);
+  useEffect(() =&gt; { console.log(&quot;effect Child&quot;); return () =&gt; console.log(&quot;cleanup Child&quot;); }, []);
+  return &lt;p&gt;child&lt;/p&gt;;
+}
+
+export default function Parent() {
+  console.log(&quot;render Parent&quot;);
+  useLayoutEffect(() =&gt; { console.log(&quot;layout Parent&quot;); return () =&gt; console.log(&quot;layout cleanup Parent&quot;); }, []);
+  useEffect(() =&gt; { console.log(&quot;effect Parent&quot;); return () =&gt; console.log(&quot;cleanup Parent&quot;); }, []);
+  return &lt;Child /&gt;;
+}
+
+// Console on mount (production build):
+// render Parent
+// render Child
+// layout Child
+// layout Parent
+// effect Child
+// effect Parent</code></pre></div><p>In development, StrictMode renders twice and runs each effect, its cleanup, and the effect again, to expose missing cleanups.</p></div><div class="wide"><h3>Angular: see the order yourself</h3><div class="codebox"><pre><code>@Component({ selector: &quot;cart-item&quot;, template: &quot;&lt;p&gt;item&lt;/p&gt;&quot; })
+export class CartItem implements OnInit, AfterViewInit, OnDestroy {
+  qty = input(1);
+  ngOnInit()        { console.log(&quot;Child  ngOnInit&quot;); }
+  ngAfterViewInit() { console.log(&quot;Child  ngAfterViewInit&quot;); }
+  ngOnDestroy()     { console.log(&quot;Child  ngOnDestroy&quot;); }
+}
+
+@Component({ selector: &quot;cart-page&quot;, imports: [CartItem], template: &quot;&lt;cart-item [qty]=&#x27;2&#x27; /&gt;&quot; })
+export class CartPage implements OnInit, AfterViewInit {
+  constructor() { afterNextRender(() =&gt; console.log(&quot;afterNextRender&quot;)); }
+  ngOnInit()        { console.log(&quot;Parent ngOnInit&quot;); }
+  ngAfterViewInit() { console.log(&quot;Parent ngAfterViewInit&quot;); }
+}
+
+// Full order for the parent and child:
+// Parent ngOnChanges (if it has bound inputs) → ngOnInit → ngDoCheck
+//        → ngAfterContentInit → ngAfterContentChecked
+// Child  ngOnChanges → ngOnInit → ngDoCheck → ngAfterContentInit
+//        → ngAfterContentChecked → ngAfterViewInit → ngAfterViewChecked
+// Parent ngAfterViewInit → ngAfterViewChecked
+// afterNextRender</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://react.dev/reference/react/useEffect">React docs: useEffect</a></li><li><a href="https://react.dev/reference/react/useLayoutEffect">React docs: useLayoutEffect</a></li><li><a href="https://react.dev/learn/render-and-commit">React docs: Render and commit</a></li><li><a href="https://angular.dev/guide/components/lifecycle">Angular docs: Component lifecycle</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for React 19, Angular 22 and TypeScript 7, checked in December 2026. <a href="frontend.html#react">Frontend frameworks</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

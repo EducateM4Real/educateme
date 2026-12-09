@@ -36,7 +36,7 @@
 <section class="band sec" id="docker"><div class="wrap">
 <h2>1. Docker: from Dockerfile to running container</h2>
 <p class="lede">Docker turns a Dockerfile into an image made of cached layers, ships it through a registry, and runs it by handing off to containerd and runc, which ask the Linux kernel for an isolated process. No virtual machine is involved.</p>
-<a class="more" href="docker-deep.html">Deep dive: layers, networking, isolation, Dockerfile and Compose →</a>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 24px"><a class="more" style="margin:0" href="docker-deep.html">Deep dive: layers, networking, isolation, Dockerfile and Compose →</a><a class="more" style="margin:0" href="docker-deep.html#commands">Docker command cheat sheet →</a></div>
 <div class="grid"><div class="figcol"><div class="card fig" data-k="docker"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The docker CLI asks dockerd to build and push an image, then to run it; dockerd pulls layers, hands off to containerd, which calls runc, which asks the Linux kernel for namespaces and cgroups."></svg></div><div class="cap"></div></div></div>
 <div><ol class="steps"></ol>
 <dl class="terms"><dt>Image vs container</dt><dd>An image is a read-only template made of layers; a container is a running process started from it, with its own writable layer.</dd><dt>OCI</dt><dd>The Open Container Initiative standards for image format and runtime, so images built by Docker run on containerd, CRI-O, Podman or Kubernetes alike.</dd><dt>Container vs VM</dt><dd>A VM virtualises hardware and boots its own kernel; a container shares the host kernel, so it starts in milliseconds but isolates less.</dd></dl></div></div>
@@ -45,7 +45,7 @@
 <section class="band sec" id="kubernetes"><div class="wrap">
 <h2>2. Kubernetes: from YAML to running pods</h2>
 <p class="lede">You never tell Kubernetes what to do; you tell it what you want. The API server stores that desired state in etcd, and independent control loops keep nudging the real world until it matches, including after a crash.</p>
-<a class="more" href="kubernetes-deep.html">Deep dive: Services, rolling updates, autoscaling, RBAC and admission →</a>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 24px"><a class="more" style="margin:0" href="kubernetes-deep.html">Deep dive: Services, rolling updates, autoscaling, RBAC →</a><a class="more" style="margin:0" href="kubernetes-deep.html#kfail">Troubleshooting: when pods break, and how to fix them →</a></div>
 <div class="grid"><div class="figcol"><div class="card fig" data-k="kubernetes"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="kubectl sends a Deployment to the API server; etcd stores it; controllers and the scheduler create and place pods; kubelets on each node start them, and a crashed pod is replaced."></svg></div><div class="cap"></div></div></div>
 <div><ol class="steps"></ol>
 <dl class="terms"><dt>Desired vs actual state</dt><dd>The spec is what you asked for; the status is what exists. Every controller loops: observe, compare, act.</dd><dt>Watch</dt><dd>Components don't call each other. They all talk only to the API server and subscribe to changes on the objects they care about.</dd><dt>Pod</dt><dd>One or more containers that share a network address and are scheduled together. Pods are disposable; Deployments and Services give them a stable identity.</dd></dl></div></div>
