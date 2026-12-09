@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OAuth 2.0 beyond the basic flow</title>
+<meta name="claude:search" content="Deep dive: OAuth 2.0 beyond the basic flow. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="auth.html#oauth">← Auth series, chapter 3: OAuth 2.0</a>
+<h1>Deep dive: OAuth 2.0 beyond the basic flow</h1>
+<p>The other grants you will meet in production, the recommended architecture for single-page apps, and how sender-constrained tokens make theft pointless.</p>
+<nav class="pills" aria-label="On this page"><a href="#clientcred">Client credentials: service to service</a><a href="#device">Device authorization: TVs and command-line tools</a><a href="#bff">Backend-for-frontend for single-page apps</a><a href="#dpop">DPoP: tokens bound to a key</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="clientcred"><div class="wrap">
+<h2>Client credentials: service to service</h2>
+<p class="lede">When no user is involved, the service itself is the client.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="clientcred"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A billing service loads its credential, requests a client-credentials token, and calls an invoices API with it."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="device"><div class="wrap">
+<h2>Device authorization: TVs and command-line tools</h2>
+<p class="lede">For devices without a usable browser or keyboard, the user approves on a second device.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="device"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A smart TV gets a device code and user code, polls the token endpoint while the user approves on a phone, then receives tokens."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="bff"><div class="wrap">
+<h2>Backend-for-frontend for single-page apps</h2>
+<p class="lede">Tokens in browser JavaScript can be stolen by injected script. A BFF keeps them on the server.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="bff"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A single-page app logs in through its backend, which runs OAuth and holds the tokens, gives the browser only a cookie, and proxies API calls."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dpop"><div class="wrap">
+<h2>DPoP: tokens bound to a key</h2>
+<p class="lede">A bearer token is like cash: whoever holds it can spend it. DPoP ties the token to a key only the client has.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dpop"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client gets a DPoP-bound access token by proving a key, uses it with fresh proofs, and an attacker with the stolen token is rejected."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Grant types and their status</h3><div class="tbl"><table><thead><tr><th>Grant</th><th>For</th><th>Status</th></tr></thead><tbody><tr><td>Authorization code + PKCE</td><td>Users in web, mobile and single-page apps</td><td><span class="yes">Recommended.</span> RFC 9700: public clients must use PKCE, recommended for confidential clients too</td></tr><tr><td>Client credentials</td><td>Service-to-service calls</td><td><span class="yes">Recommended</span>, ideally with mTLS or private_key_jwt</td></tr><tr><td>Device authorization (RFC 8628)</td><td>TVs, consoles, CLIs</td><td><span class="yes">Recommended</span> for input-constrained devices</td></tr><tr><td>Refresh token</td><td>Long sessions without re-login</td><td>For public clients: sender-constrain or rotate with reuse detection</td></tr><tr><td>Implicit</td><td>Old single-page apps</td><td><span class="no">Should not be used</span> (RFC 9700); dropped from the OAuth 2.1 draft</td></tr><tr><td>Resource owner password</td><td>App collects the user’s password</td><td><span class="no">Must not be used</span> (RFC 9700)</td></tr></tbody></table></div></div><div><h3>Authorization request and token exchange with PKCE</h3><div class="codebox"><pre><code>GET /authorize?response_type=code
+    &amp;client_id=printshop
+    &amp;redirect_uri=https%3A%2F%2Fprintshop.example%2Fcb
+    &amp;scope=photos.read
+    &amp;state=af0ifjsldkj
+    &amp;code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+    &amp;code_challenge_method=S256
+
+POST /token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code
+&amp;code=SplxlOBeZQQYbYS6WxSbIA
+&amp;redirect_uri=https%3A%2F%2Fprintshop.example%2Fcb
+&amp;code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk</code></pre></div><p>The verifier and challenge are the worked example from RFC 7636: the challenge is the base64url SHA-256 of the verifier.</p></div><div><h3>RFC 9700 security checklist</h3><ul><li>Register redirect URIs and compare them by exact string match.</li><li>Use PKCE with S256; plain is not acceptable.</li><li>Prevent CSRF on the redirect with PKCE or a one-time state value.</li><li>Never put access tokens in URLs.</li><li>Restrict access tokens by audience and scope (least privilege).</li><li>Prefer sender-constrained tokens (DPoP or mTLS).</li><li>Avoid open redirectors on client and authorization server.</li></ul></div><div class="wide"><h3>Where OAuth 2.1 stands</h3><p>OAuth 2.1 consolidates RFC 6749, bearer-token usage and the security best practices into one document: PKCE everywhere, no implicit or password grants, exact redirect matching. As of late 2026 it is still an Internet-Draft (revision 17, October 2026), not a published RFC. Following RFC 9700 today gets you essentially the same rules.</p></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.rfc-editor.org/info/rfc9700">RFC 9700: OAuth 2.0 Security Best Current Practice (Jan 2025)</a></li><li><a href="https://rfc-editor.org/rfc/rfc8628">RFC 8628: OAuth 2.0 Device Authorization Grant</a></li><li><a href="https://rfc-editor.org/rfc/rfc9449">RFC 9449: OAuth 2.0 DPoP</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc10017.txt">RFC 10017: OAuth 2.0 for Browser-Based Applications (Aug 2026)</a></li><li><a href="https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/">The OAuth 2.1 Authorization Framework (draft)</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Sample values are marked; standards cited were checked in December 2026. <a href="auth.html#oauth">Auth series, chapter 3: OAuth 2.0</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

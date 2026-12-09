@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>passwords, passkeys and sessions</title>
+<meta name="claude:search" content="Deep dive: passwords, passkeys and sessions. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="auth.html#sessions">← Auth series, chapter 1: Passwords, sessions and cookies</a>
+<h1>Deep dive: passwords, passkeys and sessions</h1>
+<p>How to store and check passwords to today’s standards, how passkeys remove the shared secret altogether, and how cookie-based sessions are attacked and defended.</p>
+<nav class="pills" aria-label="On this page"><a href="#pwstore">Storing and checking passwords</a><a href="#passkeys">Passkeys (WebAuthn)</a><a href="#csrf">Cross-site request forgery</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="pwstore"><div class="wrap">
+<h2>Storing and checking passwords</h2>
+<p class="lede">Length rules, breached-password screening, slow salted hashing, throttling and silent upgrades: the whole lifecycle of a password, current to NIST SP 800-63B-4 and OWASP guidance.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="pwstore"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An auth service screens a new password against a breach list, stores an Argon2id hash, throttles login attempts and re-hashes old hashes on login."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="passkeys"><div class="wrap">
+<h2>Passkeys (WebAuthn)</h2>
+<p class="lede">A passkey replaces the password with a key pair. The server keeps only a public key, and the browser binds every signature to the real site, which is why passkeys cannot be phished.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="passkeys"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A browser asks an authenticator to create a key pair for a relying party, then later signs a fresh challenge that the server verifies with the stored public key."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="csrf"><div class="wrap">
+<h2>Cross-site request forgery</h2>
+<p class="lede">Cookies are attached automatically, which is convenient and dangerous. Here is the attack, and the two layers that stop it.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="csrf"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A page on evil.example makes the browser post to bank.example with its cookie; SameSite cookies and a CSRF token with an Origin check block it."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div><h3>What NIST SP 800-63B-4 (2025) says about passwords</h3><div class="tbl"><table><thead><tr><th>Topic</th><th>Requirement</th></tr></thead><tbody><tr><td>Minimum length</td><td>15 characters if the password is the only factor; 8 if it is used as part of MFA</td></tr><tr><td>Maximum length</td><td>Allow at least 64 characters</td></tr><tr><td>Composition rules</td><td>Must not be imposed (no “one digit, one symbol”)</td></tr><tr><td>Periodic change</td><td>Not required; force a change only on evidence of compromise</td></tr><tr><td>Blocklist</td><td>Screen new passwords against common, expected and compromised values</td></tr><tr><td>Password managers</td><td>Allow paste and autofill</td></tr><tr><td>Failed attempts</td><td>Limit to no more than 100 consecutive failures per account</td></tr></tbody></table></div></div><div><h3>Password hashing settings (OWASP minimums)</h3><div class="tbl"><table><thead><tr><th>Algorithm</th><th>Minimum settings</th><th>When</th></tr></thead><tbody><tr><td>Argon2id</td><td>19 MiB memory, 2 iterations, parallelism 1</td><td>First choice for new systems</td></tr><tr><td>scrypt</td><td>N = 2<sup>17</sup>, r = 8, p = 1</td><td>If Argon2id is unavailable</td></tr><tr><td>PBKDF2-HMAC-SHA256</td><td>600,000 iterations</td><td>When FIPS-140 validation is required</td></tr><tr><td>bcrypt</td><td>Cost 10 or more; inputs over 72 bytes are truncated</td><td>Legacy systems only</td></tr></tbody></table></div></div><div><h3>Cookie attributes for session cookies</h3><div class="tbl"><table><thead><tr><th>Attribute</th><th>What it does</th></tr></thead><tbody><tr><td><code>Secure</code></td><td>Only sent over HTTPS</td></tr><tr><td><code>HttpOnly</code></td><td>Invisible to JavaScript, so XSS cannot read it</td></tr><tr><td><code>SameSite=Lax</code> / <code>Strict</code></td><td>Not sent on cross-site subrequests and POSTs (Strict: not even on links from other sites)</td></tr><tr><td><code>__Host-</code> prefix</td><td>Browser enforces Secure, Path=/ and no Domain, so subdomains cannot overwrite it</td></tr><tr><td><code>Max-Age</code></td><td>Lifetime; pair with a server-side idle and absolute timeout</td></tr></tbody></table></div></div><div><h3>Second factors compared</h3><div class="tbl"><table><thead><tr><th>Method</th><th>Phishing-resistant?</th><th>Notes</th></tr></thead><tbody><tr><td>SMS code</td><td><span class="no">No</span></td><td>SIM swaps and interception; NIST treats it as a restricted authenticator</td></tr><tr><td>Authenticator app (TOTP)</td><td><span class="no">No</span></td><td>A fake site can relay the code in real time</td></tr><tr><td>Push approval</td><td><span class="no">No</span></td><td>MFA fatigue; use number matching</td></tr><tr><td>Passkey or security key</td><td><span class="yes">Yes</span></td><td>Signature bound to the real origin; NIST requires AAL2 verifiers to offer a phishing-resistant option</td></tr></tbody></table></div></div><div class="wide"><h3>Spring Security: Argon2id with gradual migration</h3><div class="codebox"><pre><code>// Argon2PasswordEncoder(saltLength, hashLength, parallelism, memoryKiB, iterations)
+PasswordEncoder argon2 = new Argon2PasswordEncoder(16, 32, 1, 19456, 2);
+
+// Verify existing bcrypt hashes, write new hashes with Argon2id
+Map&lt;String, PasswordEncoder&gt; encoders = Map.of(
+    &quot;argon2&quot;, argon2,
+    &quot;bcrypt&quot;, new BCryptPasswordEncoder(12));
+PasswordEncoder encoder = new DelegatingPasswordEncoder(&quot;argon2&quot;, encoders);
+
+// After a successful login:
+if (encoder.upgradeEncoding(storedHash)) {
+    userRepo.updateHash(userId, encoder.encode(rawPassword));
+}</code></pre></div></div><div class="wide"><h3>Session lifecycle checklist</h3><ul><li>Issue a new session ID at login and at privilege changes, to prevent session fixation.</li><li>Enforce both an idle timeout and an absolute lifetime on the server.</li><li>On logout, password change or reset, delete the server-side session(s), not just the cookie.</li><li>Ask for re-authentication before sensitive actions (changing email, MFA or payout details).</li><li>Return identical errors and timing for unknown users and wrong passwords.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://pages.nist.gov/800-63-4/sp800-63b/authenticators">NIST SP 800-63B-4, Authenticators (2025)</a></li><li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">OWASP Password Storage Cheat Sheet</a></li><li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Passkey_Security_Cheat_Sheet.html">OWASP Passkey Security Cheat Sheet</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Sample values are marked; standards cited were checked in December 2026. <a href="auth.html#sessions">Auth series, chapter 1: Passwords, sessions and cookies</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

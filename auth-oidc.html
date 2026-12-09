@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenID Connect in practice</title>
+<meta name="claude:search" content="Deep dive: OpenID Connect in practice. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="auth.html#oidc">← Auth series, chapter 4: OpenID Connect</a>
+<h1>Deep dive: OpenID Connect in practice</h1>
+<p>How clients configure themselves from one URL, what to check in every ID token, how to log users out of every app at once, and the account-linking mistake that leads to takeovers.</p>
+<nav class="pills" aria-label="On this page"><a href="#oidcdisc">Discovery and ID token validation</a><a href="#oidclogout">Logging out everywhere</a><a href="#linking">The account-linking trap</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="oidcdisc"><div class="wrap">
+<h2>Discovery and ID token validation</h2>
+<p class="lede">One issuer URL is enough to configure a client. The validation steps are what make the result trustworthy.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="oidcdisc"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client reads the discovery document, caches JWKS keys, exchanges a code for tokens, validates the ID token and keys the user by issuer and subject."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="oidclogout"><div class="wrap">
+<h2>Logging out everywhere</h2>
+<p class="lede">Signing in once to many apps means logout has to reach them all.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="oidclogout"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="App A sends the browser to the provider’s end-session endpoint; the provider posts a logout token to App B, which ends its matching sessions."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="linking"><div class="wrap">
+<h2>The account-linking trap</h2>
+<p class="lede">Trusting the email claim to merge accounts is one of the most common ways federated login goes wrong.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="linking"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An attacker signs up at a lax identity provider with the victim’s email; an app that links accounts by email merges the attacker into the victim’s account."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div><h3>Standard scopes and the claims they request</h3><div class="tbl"><table><thead><tr><th>Scope</th><th>Claims</th></tr></thead><tbody><tr><td><code>openid</code></td><td>Required. Makes it an OIDC request; ID token with <code>sub</code></td></tr><tr><td><code>profile</code></td><td>name, given_name, family_name, picture, locale, and more</td></tr><tr><td><code>email</code></td><td>email, email_verified</td></tr><tr><td><code>address</code></td><td>address</td></tr><tr><td><code>phone</code></td><td>phone_number, phone_number_verified</td></tr><tr><td><code>offline_access</code></td><td>Asks for a refresh token for use when the user is not present</td></tr></tbody></table></div></div><div><h3>Three tokens, three audiences</h3><div class="tbl"><table><thead><tr><th>Token</th><th>Meant for</th><th>Format</th><th>Use it to</th></tr></thead><tbody><tr><td>ID token</td><td>Your app (aud = your client_id)</td><td>Always a signed JWT</td><td>Learn who signed in; never send it to APIs</td></tr><tr><td>Access token</td><td>The API (resource server)</td><td>Opaque or JWT</td><td>Call APIs</td></tr><tr><td>Refresh token</td><td>The authorization server</td><td>Opaque</td><td>Get new tokens without user interaction</td></tr></tbody></table></div></div><div class="wide"><h3>Logout mechanisms</h3><div class="tbl"><table><thead><tr><th>Mechanism</th><th>How</th><th>Caveat</th></tr></thead><tbody><tr><td>RP-initiated</td><td>App redirects to <code>end_session_endpoint</code></td><td>Ends the provider session; other apps still need telling</td></tr><tr><td>Front-channel</td><td>Provider loads each app’s logout URL in hidden iframes</td><td>Breaks when third-party cookies are blocked</td></tr><tr><td>Back-channel</td><td>Provider POSTs a signed logout token to each app</td><td>Most reliable; apps need a reachable endpoint and session lookup by sid</td></tr></tbody></table></div></div><div><h3>Example ID token payload</h3><div class="codebox"><pre><code>{
+  &quot;iss&quot;: &quot;https://login.example.com/realms/educateme&quot;,
+  &quot;sub&quot;: &quot;248289761001&quot;,
+  &quot;aud&quot;: &quot;printshop&quot;,
+  &quot;exp&quot;: 1765238400,
+  &quot;iat&quot;: 1765234800,
+  &quot;nonce&quot;: &quot;n-0S6_WzA2Mj&quot;,
+  &quot;auth_time&quot;: 1765234790,
+  &quot;email&quot;: &quot;ana@example.com&quot;,
+  &quot;email_verified&quot;: true
+}</code></pre></div><p>Sample values. Check <code>iss</code>, <code>aud</code>, <code>exp</code> and <code>nonce</code>; store the user under <code>iss</code> + <code>sub</code>.</p></div><div><h3>Spring Boot as an OIDC client</h3><div class="codebox"><pre><code>spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            client-id: printshop
+            client-secret: ${CLIENT_SECRET}
+            scope: openid,profile,email
+        provider:
+          keycloak:
+            issuer-uri: https://login.example.com/realms/educateme  # discovery does the rest</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://openid.net/specs/openid-connect-core-1_0.html">OpenID Connect Core 1.0</a></li><li><a href="https://openid.net/specs/openid-connect-backchannel-1_0.html">OpenID Connect Back-Channel Logout 1.0</a></li><li><a href="https://auth0.com/docs/authenticate/login/logout/back-channel-logout">Auth0: Back-channel logout</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Sample values are marked; standards cited were checked in December 2026. <a href="auth.html#oidc">Auth series, chapter 4: OpenID Connect</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

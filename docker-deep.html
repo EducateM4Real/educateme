@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docker Deep Dive</title>
+<meta name="claude:search" content="Deep dive: Docker internals. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="containers.html#docker">← Container orchestration: Docker</a>
+<h1>Deep dive: Docker internals</h1>
+<p>How images are built from cached layers, how container networking and port publishing really work, and which kernel features stand between a container and its host.</p>
+<nav class="pills" aria-label="On this page"><a href="#dlayers">Images, layers and the build cache</a><a href="#dnet">Networking and published ports</a><a href="#dsecure">Isolation and security</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="dlayers"><div class="wrap">
+<h2>Images, layers and the build cache</h2>
+<p class="lede">An image is a stack of read-only layers. Knowing how the cache works makes builds fast; knowing copy-on-write explains where data goes.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dlayers"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="BuildKit turns Dockerfile instructions into layers, reusing cached ones until a change forces rebuilds; a running container adds a writable layer with copy-on-write."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dnet"><div class="wrap">
+<h2>Networking and published ports</h2>
+<p class="lede">What -p 8080:80 actually does, and how containers find each other by name.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dnet"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A request to the host port is rewritten by a DNAT rule to the web container on a bridge network; the web container resolves db through the embedded DNS server and connects over the bridge."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dsecure"><div class="wrap">
+<h2>Isolation and security</h2>
+<p class="lede">Containers are processes, not small VMs. These are the kernel features that isolate them, and the defaults worth tightening.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dsecure"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An application process uses the shared host kernel, which applies namespaces, cgroups, capabilities, seccomp and the process user ID to isolate it."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div><h3>The pieces of a Docker installation</h3><div class="tbl"><table><thead><tr><th>Component</th><th>Job</th></tr></thead><tbody><tr><td>docker CLI</td><td>Client; talks to the Engine API over a Unix socket (or TCP/SSH)</td></tr><tr><td>dockerd (Moby engine)</td><td>API, builds (BuildKit), networking, volumes</td></tr><tr><td>containerd</td><td>Image store (default for new installs since Engine 29) and container lifecycle</td></tr><tr><td>containerd-shim</td><td>Keeps each container running independently of the daemons</td></tr><tr><td>runc</td><td>OCI runtime: creates namespaces and cgroups, then execs the process</td></tr><tr><td>Registry</td><td>Stores images by digest: Docker Hub, GHCR, ECR, Harbor</td></tr></tbody></table></div></div><div><h3>Network drivers</h3><div class="tbl"><table><thead><tr><th>Driver</th><th>Use</th></tr></thead><tbody><tr><td>bridge</td><td>Default single-host networking; create your own for DNS by container name</td></tr><tr><td>host</td><td>Shares the host’s network stack; no isolation, no port mapping</td></tr><tr><td>none</td><td>No networking at all</td></tr><tr><td>overlay</td><td>Multi-host networking for Swarm services</td></tr><tr><td>macvlan / ipvlan</td><td>Container appears directly on the physical network</td></tr></tbody></table></div></div><div><h3>Where data lives</h3><div class="tbl"><table><thead><tr><th>Type</th><th>Managed by</th><th>Use for</th></tr></thead><tbody><tr><td>Volume</td><td>Docker (<code>/var/lib/docker/volumes</code>)</td><td>Databases and any data that must outlive the container</td></tr><tr><td>Bind mount</td><td>You (any host path)</td><td>Source code during development, host config files</td></tr><tr><td>tmpfs</td><td>Memory</td><td>Secrets and scratch data that must never touch disk</td></tr><tr><td>Container layer</td><td>Docker</td><td>Nothing important: deleted with the container</td></tr></tbody></table></div></div><div><h3>Hardening flags for docker run</h3><div class="tbl"><table><thead><tr><th>Flag</th><th>Effect</th></tr></thead><tbody><tr><td><code>--user 10001:10001</code></td><td>Run as an unprivileged user</td></tr><tr><td><code>--read-only</code></td><td>Read-only root filesystem (add <code>--tmpfs /tmp</code> if needed)</td></tr><tr><td><code>--cap-drop ALL</code></td><td>Remove all capabilities; add back only what is needed</td></tr><tr><td><code>--security-opt no-new-privileges</code></td><td>Block privilege gain through setuid binaries</td></tr><tr><td><code>--memory 512m --cpus 1 --pids-limit 200</code></td><td>Resource limits</td></tr><tr><td><code>-p 127.0.0.1:8080:80</code></td><td>Publish to localhost only</td></tr><tr><td><code>--privileged</code></td><td>Avoid: disables nearly all isolation</td></tr></tbody></table></div></div><div class="wide"><h3>A production Dockerfile for a Java service</h3><div class="codebox"><pre><code># syntax=docker/dockerfile:1
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /src
+COPY pom.xml .
+RUN --mount=type=cache,target=/root/.m2 mvn -q dependency:go-offline   # cached unless pom.xml changes
+COPY src ./src
+RUN --mount=type=cache,target=/root/.m2 mvn -q package -DskipTests
+
+FROM eclipse-temurin:21-jre                 # runtime image: no compiler, no Maven
+WORKDIR /app
+COPY --from=build /src/target/app.jar app.jar
+USER 10001                                  # numeric, non-root
+EXPOSE 8080
+HEALTHCHECK CMD wget -qO- http://localhost:8080/actuator/health || exit 1
+ENTRYPOINT [&quot;java&quot;, &quot;-XX:MaxRAMPercentage=75&quot;, &quot;-jar&quot;, &quot;app.jar&quot;]</code></pre></div><p>Multi-stage builds keep build tools out of the final image; dependency download is a separate cached layer. Check that the HEALTHCHECK tool exists in your base image.</p></div><div class="wide"><h3>Compose: services that wait for each other</h3><div class="codebox"><pre><code>services:
+  web:
+    build: .
+    ports: [&quot;127.0.0.1:8080:8080&quot;]
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/shop
+    depends_on:
+      db:
+        condition: service_healthy     # start only once db passes its healthcheck
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [&quot;CMD-SHELL&quot;, &quot;pg_isready -U postgres&quot;]
+      interval: 5s
+      retries: 10
+volumes:
+  dbdata:
+secrets:
+  db_password:
+    file: ./db_password.txt</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.docker.com/blog/docker-engine-version-29/">Docker Engine v29 announcement</a></li><li><a href="https://docs.docker.com/engine/storage/containerd">Docker docs: containerd image store</a></li><li><a href="https://docs.docker.com/engine/network/port-publishing/">Docker docs: Port publishing and mapping</a></li><li><a href="https://docs.docker.com/engine/network/firewall-iptables/">Docker docs: Docker with iptables</a></li><li><a href="https://docs.docker.com/network/">Docker docs: Networking overview</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Versions and statuses checked in December 2026. <a href="containers.html#docker">Container orchestration: Docker</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

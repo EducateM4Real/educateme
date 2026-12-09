@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authentication and Authorization</title>
+<meta name="claude:search" content="A six-chapter animated course on authentication and authorization: passwords and sessions, JWT, OAuth 2.0, OpenID Connect, SAML single sign-on, and access control with RBAC and ABAC policy engines. Each chapter is a diagram where a magenta token carries real protocol messages, with play, pause and clickable steps. Styled like a survey map with a route of chapters at the top.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:relative}
+.route::before{content:"";position:absolute;left:8%;right:8%;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>Authentication and authorization</h1>
+<p>Authentication asks who you are; authorization asks what you may do. Six animated chapters go from a password and a cookie to tokens, delegated access, single sign-on across companies, and policy engines.</p>
+<nav aria-label="Chapters"><ol class="route"><li><a href="#sessions"><i>1</i><strong>Sessions</strong><span>basics</span></a></li><li><a href="#jwt"><i>2</i><strong>JWT</strong><span>tokens</span></a></li><li><a href="#oauth"><i>3</i><strong>OAuth 2.0</strong><span>delegation</span></a></li><li><a href="#oidc"><i>4</i><strong>OpenID Connect</strong><span>federated login</span></a></li><li><a href="#saml"><i>5</i><strong>SAML</strong><span>enterprise SSO</span></a></li><li><a href="#access"><i>6</i><strong>Access control</strong><span>authorization at scale</span></a></li></ol></nav>
+</div></header>
+
+<section class="band sec" id="sessions"><div class="wrap">
+<h2>1. Passwords, sessions and cookies</h2>
+<p class="lede">The foundation everything else builds on: prove who you are once, get a session, and have every later request checked twice: who is this, and may they do it?</p>
+<a class="more" href="auth-sessions.html">Deep dive: diagrams, reference tables and code →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="sessions"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A browser logs in, the app checks a password hash, stores a session and returns a cookie; a later request is authorized against permissions and refused with 403."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Authentication (authn)</dt><dd>Proving identity: a password, a passkey, a one-time code, a certificate.</dd><dt>Authorization (authz)</dt><dd>Deciding what an identified user may do. Always checked on the server, on every request.</dd><dt>Salted slow hash</dt><dd>A per-user random salt plus a deliberately expensive hash function (Argon2, bcrypt, scrypt) so identical passwords look different and guessing is slow.</dd><dt>MFA</dt><dd>A second factor (authenticator app, passkey, hardware key) so a stolen password alone is not enough.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="jwt"><div class="wrap">
+<h2>2. JSON Web Tokens</h2>
+<p class="lede">A JWT moves the session from the server into a signed token the client carries. Any service with the public key can verify it without a database, at the cost of easy revocation.</p>
+<a class="more" href="auth-jwt.html">Deep dive: diagrams, reference tables and code →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="jwt"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An auth service issues a signed JWT; APIs verify it locally with a cached public key, read its claims to authorize, and the client refreshes it when it expires."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Claims</dt><dd>Fields in the payload. Registered ones: iss (issuer), sub (subject), aud (audience), exp (expiry), iat, jti (token ID).</dd><dt>RS256 / ES256 vs HS256</dt><dd>Asymmetric algorithms sign with a private key and verify with a public one, so APIs cannot mint tokens. HS256 shares one secret with every verifier.</dd><dt>Classic mistakes</dt><dd>Accepting alg: none, skipping aud or exp checks, long-lived access tokens, and keeping tokens in localStorage where any XSS can read them.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="oauth"><div class="wrap">
+<h2>3. OAuth 2.0: delegated access</h2>
+<p class="lede">OAuth lets one app act on your behalf at another, with limited, revocable permission, without ever seeing your password. The authorization code flow with PKCE is the one to know.</p>
+<a class="more" href="auth-oauth.html">Deep dive: diagrams, reference tables and code →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="oauth"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client app redirects the browser to an authorization server, the user consents, a one-time code comes back and is exchanged server-to-server for an access token used at the API."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Roles</dt><dd>Resource owner (you), client (the app), authorization server (issues tokens), resource server (the API).</dd><dt>Scope</dt><dd>The specific permissions requested, such as photos.read. Ask for the least you need.</dd><dt>PKCE</dt><dd>Proof Key for Code Exchange: the client proves it started the flow, so a stolen code is useless. Now recommended for every client type.</dd><dt>Other grants</dt><dd>Client credentials for service-to-service calls; device code for TVs and CLIs. Implicit and password grants are deprecated.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="oidc"><div class="wrap">
+<h2>4. OpenID Connect: sign in with…</h2>
+<p class="lede">OpenID Connect adds identity to OAuth. On top of an access token, your app receives an ID token: a JWT that says who the user is, signed by a provider you trust.</p>
+<a class="more" href="auth-oidc.html">Deep dive: diagrams, reference tables and code →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="oidc"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Your app sends the browser to an OpenID provider with scope openid, exchanges the returned code for an ID token, verifies it with the provider’s keys and starts its own session."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>ID token vs access token</dt><dd>The ID token is for your app, to learn who signed in. The access token is for APIs. Never send an ID token to an API as authorization.</dd><dt>Discovery</dt><dd>/.well-known/openid-configuration lists a provider’s endpoints and keys, so libraries configure themselves.</dd><dt>Nonce</dt><dd>A random value your app sends and expects back inside the ID token, preventing replay of an old token.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="saml"><div class="wrap">
+<h2>5. SAML single sign-on</h2>
+<p class="lede">With SAML the app never sees your password. The app and the identity provider never talk directly either: every message rides through your browser, and trust comes from a signature checked against a certificate exchanged in advance.</p>
+<a class="more" href="auth-saml.html">Deep dive: diagrams, reference tables and code →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="saml"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The browser asks the service provider for a page, is redirected to the identity provider with an AuthnRequest, signs in, and carries a signed SAML assertion back to the service provider, which creates a session."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Assertion</dt><dd>The signed XML statement inside the SAMLResponse: who the user is (NameID), their attributes, and conditions such as audience and expiry.</dd><dt>ACS URL</dt><dd>Assertion Consumer Service: the endpoint on the app that accepts the posted SAMLResponse.</dd><dt>IdP-initiated SSO</dt><dd>Starting from a tile in the IdP portal. Convenient, but with no AuthnRequest to match there is less protection against replay.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="access"><div class="wrap">
+<h2>6. Access control: RBAC, ABAC and policy engines</h2>
+<p class="lede">Once identity is settled, the hard part is the rules. Roles cover the simple cases; attributes and relationships cover the real ones. Keeping decisions in one policy engine keeps them consistent and auditable.</p>
+<a class="more" href="auth-access.html">Deep dive: diagrams, reference tables and code →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="access"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An API gateway asks a policy engine whether a request may proceed; a role-based rule denies it, an attribute-based ownership rule allows it, and the decision is logged."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Least privilege</dt><dd>Grant the minimum access needed, for the shortest time. Review and remove what is unused.</dd><dt>PEP and PDP</dt><dd>Policy enforcement point (where the request is stopped or let through) and policy decision point (where the rules are evaluated).</dd><dt>ReBAC</dt><dd>Relationship-based access: permissions follow a graph (user is editor of folder, folder contains doc). Google’s Zanzibar paper popularised it.</dd></dl></div></div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Simplified for teaching: one representative flow per chapter. PrintShop and PhotoCloud are made-up example apps. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

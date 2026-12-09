@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Databases, Tables to Sharding</title>
+<meta name="claude:search" content="A six-chapter animated course on how databases work, from tables and keys through indexes, query execution, transactions and replication to sharding. Each chapter is a diagram where a magenta token carries real messages between components, with play, pause and clickable steps. Styled like a survey map with a route of stations at the top.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:relative}
+.route::before{content:"";position:absolute;left:8%;right:8%;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>Databases, from tables to sharding</h1>
+<p>Six animated chapters, each building on the last. Start with what a table and a key are, go inside the engine, then out across many machines. Each magenta dot is a request carrying a real message.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#tables"><i>1</i><strong>Tables and keys</strong><span>basics</span></a></li>
+<li><a href="#indexes"><i>2</i><strong>Indexes</strong><span>basics</span></a></li>
+<li><a href="#query"><i>3</i><strong>Life of a query</strong><span>inside the engine</span></a></li>
+<li><a href="#transactions"><i>4</i><strong>Transactions</strong><span>inside the engine</span></a></li>
+<li><a href="#replication"><i>5</i><strong>Replication</strong><span>many machines</span></a></li>
+<li><a href="#sharding"><i>6</i><strong>Sharding</strong><span>many machines</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="tables"><div class="wrap">
+<h2>1. Tables, keys and joins</h2>
+<p class="lede">A relational database stores facts in tables of rows. Every row has a key that names it, and rows in different tables are linked by storing each other's keys rather than copies of each other's data.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="tables"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Customers and orders tables. Orders reference customers by key; a join follows those keys to combine rows."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Primary key</dt><dd>A column (or set of columns) whose value is unique and present in every row. Often an auto-incrementing integer or a UUID.</dd><dt>Foreign key</dt><dd>A column that must hold a value existing in another table's primary key. The database enforces it on every insert, update and delete.</dd><dt>Normalisation</dt><dd>Storing each fact once and linking by key, so updates happen in one place. Read-heavy systems sometimes denormalise on purpose to avoid joins.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="indexes"><div class="wrap">
+<h2>2. Indexes: from scan to seek</h2>
+<p class="lede">Rows are stored in pages in no useful order, so finding one means reading everything. An index is a second, sorted structure, usually a B-tree, that leads straight to the right page in a handful of reads.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="indexes"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Without an index the executor reads all six table pages; with a B-tree it walks root, branch and leaf to page 4 in four reads."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>B-tree</dt><dd>A balanced tree of pages kept sorted by key. Every leaf is the same distance from the root, so every lookup costs the same few reads.</dd><dt>Composite index</dt><dd>An index on several columns, such as (last_name, first_name). It helps queries that filter on the leading columns, not ones that skip them.</dd><dt>Covering index</dt><dd>An index that includes every column a query needs, so the table pages are never read at all.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="query"><div class="wrap">
+<h2>3. The life of a query</h2>
+<p class="lede">Inside the server are two machines: a query engine that turns SQL into a plan, and a storage engine that moves fixed-size pages between disk and memory. Reads hunt for pages; writes are made safe by logging first and writing data pages later.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="query"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A query flows from the application through parser, optimizer and executor, then through the B-tree index, buffer pool and data files; writes go to the write-ahead log first."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Page</dt><dd>The unit of I/O, usually 8 KB (PostgreSQL, SQL Server) or 16 KB (MySQL InnoDB). Rows live inside pages.</dd><dt>Buffer pool</dt><dd>The engine's page cache in RAM. Most production reads are served from it without touching disk.</dd><dt>Checkpoint</dt><dd>The background flush of dirty pages that lets old log segments be recycled.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="transactions"><div class="wrap">
+<h2>4. Transactions and ACID</h2>
+<p class="lede">A transaction makes several changes behave as one: they all happen or none do, nobody sees them half-done, and once confirmed they survive a crash. Locks, row versions and the write-ahead log each carry part of that promise.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="transactions"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Transaction 1 moves 100 dollars from account A to B under locks while transaction 2 still sees the old balance; a crash before commit is rolled back from the log."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Atomicity</dt><dd>All of the transaction's changes apply, or none do.</dd><dt>Consistency</dt><dd>Each transaction moves the data from one valid state to another; constraints and invariants hold before and after.</dd><dt>Isolation</dt><dd>Concurrent transactions don't see each other's uncommitted work. Levels range from READ COMMITTED (the usual default) to SERIALIZABLE (as if one ran at a time).</dd><dt>Durability</dt><dd>Once COMMIT returns, the change survives a crash, because it is already in the log on disk.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="replication"><div class="wrap">
+<h2>5. Replication</h2>
+<p class="lede">Replication keeps full copies of the database on several servers. It protects against losing a machine and spreads read traffic, but every write still goes through one primary, and copies can briefly disagree.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="replication"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Writes go to the primary, which streams its log to three replicas; reads go to replicas, one lags behind; when the primary fails, the synchronous replica is promoted."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Synchronous vs asynchronous</dt><dd>Synchronous: commit waits for a replica's acknowledgement, so no confirmed write is lost. Asynchronous: faster commits, but a failover can lose the last moments of writes.</dd><dt>Replication lag</dt><dd>How far a replica's replayed log trails the primary, in bytes or seconds. Watch it like any other production metric.</dd><dt>Multi-leader and leaderless</dt><dd>Designs where several nodes accept writes (multi-region MySQL, Cassandra, DynamoDB). They trade simple ordering for conflict resolution.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="sharding"><div class="wrap">
+<h2>6. Sharding</h2>
+<p class="lede">When one primary can no longer handle the writes or the data size, rows are split across many independent databases by a shard key. Queries that carry the key stay fast; everything else becomes harder.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="sharding"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A router hashes the shard key to pick one of three shards, fans out queries without a key, and moves a hash range to a new fourth shard."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Shard key</dt><dd>The column that decides where a row lives. It is very hard to change later, so choose one that most queries include and that spreads load evenly.</dd><dt>Hash vs range sharding</dt><dd>Hashing spreads keys evenly but scatters ranges; ranges keep ordered scans on one shard but can pile new keys onto the last shard.</dd><dt>Partitioning vs sharding</dt><dd>Partitioning splits a table inside one server (for example by month); sharding splits it across servers. Many systems use both.</dd></dl></div></div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Simplified for teaching: one representative path per chapter. Page sizes, defaults and product names vary by vendor. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

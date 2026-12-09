@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Systems Work</title>
+<meta name="claude:search" content="An animated explainer with three diagrams. Each one follows a request step by step through a relational database, a Kubernetes cluster and a SAML single sign-on flow. A magenta token moves between labelled components like a route on a survey map, and readers can play, pause or click any step. It links to a six-chapter database series from tables to sharding and a six-chapter series on authentication and authorization, and a container orchestration series covering Docker and Kubernetes. Also known as a system walkthrough or architecture animation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<h1>How systems work</h1>
+<p>Three animated diagrams follow one request at a time through a relational database, a Kubernetes cluster and a SAML sign-in. The magenta dot is the request; the label it carries is the actual message on the wire. Press play, or click any step.</p>
+<nav class="nav" aria-label="Diagrams"><a href="#database">Database</a><a href="databases.html">Database series</a><a href="containers.html">Container orchestration</a><a href="#kubernetes">Kubernetes</a><a href="#saml">SAML single sign-on</a><a href="auth.html">Auth series</a></nav>
+</div></header>
+
+
+<section class="band sec" id="database"><div class="wrap">
+<h2>A database query, read then write</h2>
+<p class="lede">A relational database is two machines in one: a query engine that turns SQL into a plan, and a storage engine that moves fixed-size pages between disk and memory. Reads hunt for pages; writes are made safe by logging first and writing data pages later.</p>
+<a class="more" href="databases.html">Go deeper: six chapters from tables and keys to replication and sharding →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="query"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A query flows from the application through parser, optimizer and executor, then through the B-tree index, buffer pool and data files; writes go to the write-ahead log first."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Page</dt><dd>The unit of I/O, usually 8 KB (PostgreSQL, SQL Server) or 16 KB (MySQL InnoDB). Rows live inside pages.</dd><dt>Write-ahead log (WAL)</dt><dd>Every change is recorded in an append-only log before the data page is touched, so a crash can be replayed. Called the transaction log in SQL Server and the redo log in InnoDB.</dd><dt>Checkpoint</dt><dd>The background flush of dirty pages that lets old log segments be recycled.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="kubernetes"><div class="wrap">
+<h2>Container orchestration: Kubernetes, from YAML to running pods</h2>
+<p class="lede">You never tell Kubernetes what to do; you tell it what you want. The API server stores that desired state in etcd, and independent control loops keep nudging the real world until it matches, including after a crash.</p>
+<a class="more" href="containers.html">Part of the container orchestration series: Docker and Kubernetes, each with a deep dive →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kubernetes"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="kubectl sends a Deployment to the API server; etcd stores it; controllers and the scheduler create and place pods; kubelets on each node start them, and a crashed pod is replaced."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Desired vs actual state</dt><dd>The spec is what you asked for; the status is what exists. Every controller loops: observe, compare, act.</dd><dt>Watch</dt><dd>Components don't call each other. They all talk only to the API server and subscribe to changes on the objects they care about.</dd><dt>Pod</dt><dd>One or more containers that share a network address and are scheduled together. Pods are disposable; Deployments and Services give them a stable identity.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="saml"><div class="wrap">
+<h2>SAML single sign-on, service-provider initiated</h2>
+<p class="lede">With SAML the app never sees your password. The app and the identity provider never talk directly either: every message rides through your browser as a redirect or a form post, and trust comes from a signature checked against a certificate exchanged in advance.</p>
+<a class="more" href="auth.html">Go deeper: six chapters on authentication and authorization, from sessions and JWT to OAuth, OIDC and policy engines →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="saml"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The browser asks the service provider for a page, is redirected to the identity provider with an AuthnRequest, signs in, and carries a signed SAML assertion back to the service provider, which creates a session."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Assertion</dt><dd>The signed XML statement inside the SAMLResponse: who the user is (NameID), their attributes, and conditions such as audience and expiry.</dd><dt>ACS URL</dt><dd>Assertion Consumer Service: the endpoint on the app that accepts the posted SAMLResponse.</dd><dt>Metadata</dt><dd>XML each side publishes once at setup: entity ID, endpoints and signing certificate. It is the only direct contact between the two.</dd></dl></div></div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Diagrams are simplified: one representative path per system. Details such as page sizes and product names vary by vendor.</div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

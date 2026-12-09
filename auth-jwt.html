@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSON Web Tokens</title>
+<meta name="claude:search" content="Deep dive: JSON Web Tokens. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="auth.html#jwt">← Auth series, chapter 2: JSON Web Tokens</a>
+<h1>Deep dive: JSON Web Tokens</h1>
+<p>Every check a resource server must make before trusting a JWT, how signing keys rotate without breaking anyone, and how refresh-token rotation catches stolen tokens.</p>
+<nav class="pills" aria-label="On this page"><a href="#jwtverify">Verifying a JWT, check by check</a><a href="#jwtrotate">Rotating signing keys</a><a href="#refreshrot">Refresh-token rotation and reuse detection</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="jwtverify"><div class="wrap">
+<h2>Verifying a JWT, check by check</h2>
+<p class="lede">Most JWT vulnerabilities are skipped checks. This is the full sequence, ending with the algorithm-confusion attack that pinning the algorithm stops.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="jwtverify"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An incoming token is parsed, its algorithm checked against an allowlist, its key found by kid in a JWKS cache, its signature and claims verified, then authorized; a forged HS256 token is rejected at the allowlist."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="jwtrotate"><div class="wrap">
+<h2>Rotating signing keys</h2>
+<p class="lede">Keys must change regularly and immediately after a leak. The kid header and the JWKS endpoint let that happen with zero downtime.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="jwtrotate"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An auth server publishes a new public key before signing with it, APIs refresh their caches, and the old key is removed after tokens signed with it expire."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="refreshrot"><div class="wrap">
+<h2>Refresh-token rotation and reuse detection</h2>
+<p class="lede">Refresh tokens live long and are worth stealing. Rotating them on every use turns a theft into a detectable event.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="refreshrot"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A legitimate app rotates its refresh token; an attacker replays the old one, the server detects reuse and revokes the whole token family."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div><h3>Registered claims and headers</h3><div class="tbl"><table><thead><tr><th>Name</th><th>Where</th><th>Meaning</th></tr></thead><tbody><tr><td><code>iss</code></td><td>claim</td><td>Issuer; must equal the expected issuer exactly</td></tr><tr><td><code>sub</code></td><td>claim</td><td>Subject: the user or client the token is about</td></tr><tr><td><code>aud</code></td><td>claim</td><td>Audience: must include your API</td></tr><tr><td><code>exp</code> / <code>nbf</code> / <code>iat</code></td><td>claim</td><td>Expiry, not-before, issued-at (seconds since epoch)</td></tr><tr><td><code>jti</code></td><td>claim</td><td>Unique token ID, for replay detection or a denylist</td></tr><tr><td><code>scope</code></td><td>claim</td><td>Granted scopes (RFC 9068 access tokens)</td></tr><tr><td><code>alg</code></td><td>header</td><td>Signing algorithm; verify against your allowlist, never trust it</td></tr><tr><td><code>kid</code></td><td>header</td><td>Which key signed it</td></tr><tr><td><code>typ</code></td><td>header</td><td><code>at+jwt</code> for access tokens (RFC 9068), so ID tokens cannot be confused with them</td></tr></tbody></table></div></div><div><h3>Where should a browser app keep tokens?</h3><div class="tbl"><table><thead><tr><th>Option</th><th>Can injected script steal it?</th><th>Verdict</th></tr></thead><tbody><tr><td>Backend-for-frontend (server session)</td><td>No; it only has a cookie</td><td>Recommended (RFC 10017)</td></tr><tr><td>In memory (a JS variable)</td><td>It can use it while the page is open</td><td>Acceptable for short-lived tokens</td></tr><tr><td><code>localStorage</code> / <code>sessionStorage</code></td><td>Yes, and send it anywhere</td><td>Avoid for anything long-lived</td></tr><tr><td>HttpOnly cookie set by your API</td><td>No, but requests carry it automatically</td><td>Fine for same-site APIs, with CSRF defences</td></tr></tbody></table></div></div><div><h3>Signed, encrypted or opaque?</h3><div class="tbl"><table><thead><tr><th>Format</th><th>Who can read it</th><th>Use when</th></tr></thead><tbody><tr><td>JWS (signed JWT)</td><td>Anyone; only the issuer can create it</td><td>APIs must verify locally, with no shared secrets</td></tr><tr><td>JWE (encrypted JWT)</td><td>Only the holder of the decryption key</td><td>Claims must stay private from the client</td></tr><tr><td>Opaque token + introspection (RFC 7662)</td><td>Nobody; the API asks the server</td><td>You need instant revocation and can afford a lookup</td></tr></tbody></table></div></div><div><h3>RFC 8725 checklist, condensed</h3><ul><li>Pin the algorithm per issuer; never accept <code>none</code> unless you explicitly expect unsecured JWTs.</li><li>HMAC secrets must be long and random, never a human password.</li><li>Validate <code>iss</code> and <code>aud</code>, and <code>sub</code> where it matters.</li><li>Use explicit typing (<code>typ</code>) and mutually exclusive validation rules for different kinds of JWT.</li><li>Treat <code>kid</code>, <code>jku</code> and <code>x5u</code> as untrusted input: never fetch keys from URLs inside the token.</li></ul></div><div class="wide"><h3>Spring Boot resource server configuration</h3><div class="codebox"><pre><code>spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://login.example.com/realms/educateme  # validates iss, discovers jwks_uri
+          audiences: orders-api                                   # validates aud
+          jws-algorithms: RS256                                   # algorithm allowlist</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://datatracker.ietf.org/doc/html/rfc8725">RFC 8725: JSON Web Token Best Current Practices</a></li><li><a href="https://datatracker.ietf.org/doc/html/rfc9068">RFC 9068: JWT Profile for OAuth 2.0 Access Tokens</a></li><li><a href="https://datatracker.ietf.org/doc/html/rfc9700">RFC 9700: OAuth 2.0 Security Best Current Practice</a></li><li><a href="https://auth0.com/docs/secure/tokens/refresh-tokens/refresh-token-rotation">Auth0: Refresh token rotation</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Sample values are marked; standards cited were checked in December 2026. <a href="auth.html#jwt">Auth series, chapter 2: JSON Web Tokens</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

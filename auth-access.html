@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>authorization in real systems</title>
+<meta name="claude:search" content="Deep dive: authorization in real systems. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="auth.html#access">← Auth series, chapter 6: Access control</a>
+<h1>Deep dive: authorization in real systems</h1>
+<p>Running policies as code with OPA, modelling sharing with Zanzibar-style relationships, and the object-level check whose absence tops OWASP’s API risk list.</p>
+<nav class="pills" aria-label="On this page"><a href="#opa">Policy as code with Open Policy Agent</a><a href="#rebac">Relationship-based access (Zanzibar)</a><a href="#bola">Broken object level authorization</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="opa"><div class="wrap">
+<h2>Policy as code with Open Policy Agent</h2>
+<p class="lede">Policies written, tested and shipped like software, then evaluated next to every service.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="opa"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Rego policies in git are tested and bundled, distributed to an OPA sidecar, which answers the service’s allow question and logs each decision."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="rebac"><div class="wrap">
+<h2>Relationship-based access (Zanzibar)</h2>
+<p class="lede">When access follows sharing, folders and groups, store relationships and let the engine walk them.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="rebac"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="OpenFGA answers whether Ana can view a document by following tuples from the document to its folder, the folder to the sales group, and the group to Ana."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="bola"><div class="wrap">
+<h2>Broken object level authorization</h2>
+<p class="lede">A valid token and the right scope are not enough: the caller also has to own, or be allowed, the specific object.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="bola"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="User 42 changes an order ID in a request; the gateway passes it, the service checks ownership in the query, row-level security returns nothing, and the API answers 404."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>RBAC, ABAC and ReBAC compared</h3><div class="tbl"><table><thead><tr><th></th><th>RBAC</th><th>ABAC</th><th>ReBAC</th></tr></thead><tbody><tr><td>Question it answers</td><td>Does the user’s role allow this action?</td><td>Do the attributes of user, resource and context satisfy the policy?</td><td>Is there a path of relationships from the user to this object?</td></tr><tr><td>Good at</td><td>Simple, auditable, coarse permissions</td><td>Rules such as ownership, department, time, location</td><td>Sharing, folders, groups, hierarchies</td></tr><tr><td>Weak at</td><td>Per-object rules; role explosion</td><td>Listing everything a user can access</td><td>Rules on arbitrary attributes</td></tr><tr><td>Typical tools</td><td>Built into most frameworks; IdP roles</td><td>OPA (Rego), Cedar</td><td>OpenFGA, SpiceDB</td></tr></tbody></table></div></div><div><h3>Rego (OPA)</h3><div class="codebox"><pre><code>package orders
+
+import rego.v1
+
+default allow := false
+
+# Owners may read and cancel their own orders
+allow if {
+    input.action in {&quot;read&quot;, &quot;cancel&quot;}
+    input.resource.owner == input.user.id
+}
+
+# Support staff may read any order in their region
+allow if {
+    input.action == &quot;read&quot;
+    &quot;support&quot; in input.user.roles
+    input.user.region == input.resource.region
+}</code></pre></div></div><div><h3>Cedar</h3><div class="codebox"><pre><code>// Owners may read and cancel their own orders
+permit (
+    principal,
+    action in [Action::&quot;read&quot;, Action::&quot;cancel&quot;],
+    resource is Order
+)
+when { resource.owner == principal };
+
+// Nobody touches archived orders, except auditors
+forbid (principal, action, resource)
+when { resource.status == &quot;archived&quot; }
+unless { principal in Role::&quot;auditor&quot; };</code></pre></div><p>In Cedar a matching <code>forbid</code> always overrides a <code>permit</code>.</p></div><div class="wide"><h3>OpenFGA model for the diagram</h3><div class="codebox"><pre><code>model
+  schema 1.1
+
+type user
+
+type group
+  relations
+    define member: [user]
+
+type folder
+  relations
+    define editor: [user, group#member]
+    define viewer: [user, group#member] or editor
+
+type document
+  relations
+    define parent: [folder]
+    define editor: [user] or editor from parent
+    define viewer: [user] or editor or viewer from parent</code></pre></div></div><div class="wide"><h3>Authorization checklist</h3><ul><li>Deny by default; grant explicitly.</li><li>Object level: every endpoint that takes an ID checks the caller’s right to that object (OWASP API1:2023).</li><li>Property level: filter which fields a caller may read or set, to block mass assignment and data over-exposure (API3).</li><li>Function level: admin and internal endpoints check roles, not just authentication (API5).</li><li>Keep decisions in one place, version and test them, and log every decision.</li><li>Re-check on the server even when the UI hides a button.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/">OWASP API Security Top 10 2023: API1 Broken Object Level Authorization</a></li><li><a href="https://openfga.dev/docs/concepts">OpenFGA: Concepts</a></li><li><a href="https://docs.cedarpolicy.com/policies/syntax-policy.html">Cedar: Basic policy construction</a></li><li><a href="https://research.google/pubs/pub48190/">Zanzibar: Google’s Consistent, Global Authorization System (2019)</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Sample values are marked; standards cited were checked in December 2026. <a href="auth.html#access">Auth series, chapter 6: Access control</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

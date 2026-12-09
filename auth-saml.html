@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAML with Keycloak, and how it breaks</title>
+<meta name="claude:search" content="Deep dive: SAML with Keycloak, and how it breaks. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="auth.html#saml">← Auth series, chapter 5: SAML single sign-on</a>
+<h1>Deep dive: SAML with Keycloak, and how it breaks</h1>
+<p>A concrete walkthrough with Keycloak and Spring Boot, what IdP-initiated login gives up, and XML signature wrapping, the attack behind several critical SAML library bugs.</p>
+<nav class="pills" aria-label="On this page"><a href="#keycloak">SAML with Keycloak and Spring Boot</a><a href="#idpinit">IdP-initiated SSO and its risks</a><a href="#xsw">XML signature wrapping</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="keycloak"><div class="wrap">
+<h2>SAML with Keycloak and Spring Boot</h2>
+<p class="lede">The same flow as the overview chapter, with the actual URLs, settings and checks from a local Keycloak and a Spring Boot service provider.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="keycloak"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A Spring Boot app redirects Ana’s browser to Keycloak with an AuthnRequest; Keycloak authenticates her, runs mappers and posts a signed SAMLResponse back, which Spring validates."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="idpinit"><div class="wrap">
+<h2>IdP-initiated SSO and its risks</h2>
+<p class="lede">Starting from a portal tile is convenient, but the app loses its strongest check.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="idpinit"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A user clicks a portal tile and the IdP posts an unsolicited response to the app; an attacker replays a captured response and is rejected by an assertion-ID cache."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="xsw"><div class="wrap">
+<h2>XML signature wrapping</h2>
+<p class="lede">The signature checker and the login logic can end up looking at different parts of the same document.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="xsw"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An attacker keeps a validly signed assertion, injects a forged one; the signature check passes on the signed element while the login logic reads the forged one."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Anatomy of a SAMLResponse (abridged)</h3><div class="codebox"><pre><code>&lt;samlp:Response ID=&quot;_r1&quot; InResponseTo=&quot;ARQ8f2&quot; Destination=&quot;http://localhost:8081/login/saml2/sso/keycloak&quot;&gt;
+  &lt;saml:Issuer&gt;http://localhost:8080/realms/educateme&lt;/saml:Issuer&gt;
+  &lt;samlp:Status&gt;&lt;samlp:StatusCode Value=&quot;urn:oasis:names:tc:SAML:2.0:status:Success&quot;/&gt;&lt;/samlp:Status&gt;
+  &lt;saml:Assertion ID=&quot;_a1&quot; IssueInstant=&quot;2026-12-08T19:31:02Z&quot;&gt;
+    &lt;saml:Issuer&gt;http://localhost:8080/realms/educateme&lt;/saml:Issuer&gt;
+    &lt;ds:Signature&gt; ... &lt;ds:Reference URI=&quot;#_a1&quot;&gt; ... &lt;ds:SignatureValue&gt;...&lt;/ds:SignatureValue&gt;&lt;/ds:Signature&gt;
+    &lt;saml:Subject&gt;
+      &lt;saml:NameID Format=&quot;urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress&quot;&gt;ana@example.com&lt;/saml:NameID&gt;
+      &lt;saml:SubjectConfirmation Method=&quot;urn:oasis:names:tc:SAML:2.0:cm:bearer&quot;&gt;
+        &lt;saml:SubjectConfirmationData InResponseTo=&quot;ARQ8f2&quot; NotOnOrAfter=&quot;2026-12-08T19:36:02Z&quot;
+            Recipient=&quot;http://localhost:8081/login/saml2/sso/keycloak&quot;/&gt;
+      &lt;/saml:SubjectConfirmation&gt;
+    &lt;/saml:Subject&gt;
+    &lt;saml:Conditions NotBefore=&quot;2026-12-08T19:31:00Z&quot; NotOnOrAfter=&quot;2026-12-08T19:32:02Z&quot;&gt;
+      &lt;saml:AudienceRestriction&gt;
+        &lt;saml:Audience&gt;http://localhost:8081/saml2/service-provider-metadata/keycloak&lt;/saml:Audience&gt;
+      &lt;/saml:AudienceRestriction&gt;
+    &lt;/saml:Conditions&gt;
+    &lt;saml:AuthnStatement AuthnInstant=&quot;2026-12-08T19:31:01Z&quot; SessionIndex=&quot;9c1e&quot;/&gt;
+    &lt;saml:AttributeStatement&gt;
+      &lt;saml:Attribute Name=&quot;Role&quot;&gt;&lt;saml:AttributeValue&gt;editor&lt;/saml:AttributeValue&gt;&lt;/saml:Attribute&gt;
+    &lt;/saml:AttributeStatement&gt;
+  &lt;/saml:Assertion&gt;
+&lt;/samlp:Response&gt;</code></pre></div><p>Sample values. The signature covers the element with ID <code>_a1</code>; everything the app trusts must come from inside that element.</p></div><div><h3>Keycloak SAML client settings that matter</h3><div class="tbl"><table><thead><tr><th>Setting</th><th>Set it to</th></tr></thead><tbody><tr><td>Client ID</td><td>The SP entity ID, character for character</td></tr><tr><td>Valid redirect URIs</td><td>A pattern covering the ACS URL</td></tr><tr><td>Assertion Consumer Service POST Binding URL</td><td>The app’s ACS endpoint</td></tr><tr><td>Name ID format</td><td>email, username or persistent</td></tr><tr><td>Sign documents / Sign assertions</td><td>On (at least one); RSA-SHA256</td></tr><tr><td>Client signature required</td><td>On in production, with the SP certificate imported on the Keys tab</td></tr><tr><td>Encrypt assertions</td><td>On if assertions carry sensitive attributes</td></tr><tr><td>IdP-Initiated SSO URL name</td><td>Leave empty unless you need portal-started logins</td></tr></tbody></table></div></div><div><h3>Bindings</h3><div class="tbl"><table><thead><tr><th>Binding</th><th>Carries</th><th>How</th></tr></thead><tbody><tr><td>HTTP-Redirect</td><td>AuthnRequest, LogoutRequest</td><td>Deflated and base64 in the query string; signature in query parameters</td></tr><tr><td>HTTP-POST</td><td>SAMLResponse</td><td>Auto-submitting HTML form; signature inside the XML</td></tr><tr><td>HTTP-Artifact</td><td>A short reference</td><td>The receiver resolves it over a back channel; rarely used</td></tr></tbody></table></div></div><div><h3>Validation checklist for a service provider</h3><ul><li>Signature valid, made by the IdP’s key from metadata, covering the assertion you use.</li><li>Exactly one assertion; schema-valid document; one XML parser throughout.</li><li>Issuer equals the IdP entity ID; Audience equals your entity ID.</li><li>Destination and Recipient equal your ACS URL.</li><li>Time window: NotBefore and NotOnOrAfter, with at most a few minutes of skew.</li><li>InResponseTo matches an AuthnRequest you sent (SP-initiated).</li><li>Assertion ID not seen before, cached until it expires.</li></ul></div><div><h3>Spring Boot service provider</h3><div class="codebox"><pre><code>server:
+  port: 8081
+spring:
+  security:
+    saml2:
+      relyingparty:
+        registration:
+          keycloak:
+            assertingparty:
+              metadata-uri: http://localhost:8080/realms/educateme/protocol/saml/descriptor</code></pre></div><p>Spring derives the entity ID (<code>{baseUrl}/saml2/service-provider-metadata/keycloak</code>) and ACS URL (<code>{baseUrl}/login/saml2/sso/keycloak</code>) from the registration ID.</p></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://docs.redhat.com/ja/documentation/red_hat_build_of_keycloak/26.0/html/server_administration_guide/client-saml-configuration">Red Hat build of Keycloak: Creating a SAML client</a></li><li><a href="https://github.blog/security/sign-in-as-anyone-bypassing-saml-sso-authentication-with-parser-differentials/">GitHub: Bypassing SAML SSO authentication with parser differentials</a></li><li><a href="https://nvd.nist.gov/vuln/detail/CVE-2025-25292">NVD: CVE-2025-25292</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Sample values are marked; standards cited were checked in December 2026. <a href="auth.html#saml">Auth series, chapter 5: SAML single sign-on</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

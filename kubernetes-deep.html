@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes Deep Dive</title>
+<meta name="claude:search" content="Deep dive: Kubernetes in production. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="containers.html#kubernetes">← Container orchestration: Kubernetes</a>
+<h1>Deep dive: Kubernetes in production</h1>
+<p>How Services route traffic, how rolling updates avoid downtime, how clusters scale themselves, and what checks every API request must pass.</p>
+<nav class="pills" aria-label="On this page"><a href="#ksvc">Services and cluster networking</a><a href="#krollout">Rolling updates and probes</a><a href="#khpa">Autoscaling pods and nodes</a><a href="#kapi">The API request pipeline</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="ksvc"><div class="wrap">
+<h2>Services and cluster networking</h2>
+<p class="lede">A Service gives a changing set of pods one stable name and IP. Here is the machinery that makes that work.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="ksvc"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A pod resolves a Service name with CoreDNS, connects to its virtual ClusterIP, and node rules programmed by kube-proxy from EndpointSlices rewrite the connection to a ready backend pod."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="krollout"><div class="wrap">
+<h2>Rolling updates and probes</h2>
+<p class="lede">Deploying a new version without dropping requests depends on readiness probes and graceful shutdown.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="krollout"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A Deployment creates a new ReplicaSet, surges a new pod, waits for its readiness probe, adds it to the Service, then drains and removes an old pod, repeating until done."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="khpa"><div class="wrap">
+<h2>Autoscaling pods and nodes</h2>
+<p class="lede">Two autoscalers work together: one adds pods, the other adds machines for them to run on.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="khpa"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="metrics-server reports CPU, the HPA raises replicas from 3 to 6, new pods wait for room, and a node autoscaler adds a node so they can be scheduled."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kapi"><div class="wrap">
+<h2>The API request pipeline</h2>
+<p class="lede">Every change to a cluster passes authentication, RBAC authorization and admission control before it is stored.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kapi"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A kubectl request is authenticated, authorized by RBAC, mutated and validated by admission, rejected once by a Pod Security policy, and finally stored in etcd."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div><h3>Workload and networking objects</h3><div class="tbl"><table><thead><tr><th>Object</th><th>Use it for</th></tr></thead><tbody><tr><td>Deployment</td><td>Stateless services; rolling updates and rollbacks</td></tr><tr><td>StatefulSet</td><td>Stable names and per-pod storage: databases, Kafka</td></tr><tr><td>DaemonSet</td><td>One pod per node: log shippers, CNI, node agents</td></tr><tr><td>Job / CronJob</td><td>Run to completion, once or on a schedule</td></tr><tr><td>Service</td><td>Stable name and virtual IP for a set of pods</td></tr><tr><td>Gateway + HTTPRoute</td><td>HTTP routing from outside the cluster (Gateway API)</td></tr><tr><td>ConfigMap / Secret</td><td>Configuration and credentials (Secrets are only base64 unless etcd encryption or an external store is used)</td></tr><tr><td>PersistentVolumeClaim</td><td>Request storage; a StorageClass and CSI driver provision it</td></tr><tr><td>HorizontalPodAutoscaler</td><td>Scale replicas on metrics</td></tr><tr><td>NetworkPolicy</td><td>Firewall rules between pods (needs a CNI that enforces them)</td></tr></tbody></table></div></div><div><h3>Service types</h3><div class="tbl"><table><thead><tr><th>Type</th><th>Reachable from</th></tr></thead><tbody><tr><td>ClusterIP</td><td>Inside the cluster only (default)</td></tr><tr><td>NodePort</td><td>Every node’s IP on a port in 30000–32767</td></tr><tr><td>LoadBalancer</td><td>A cloud or MetalLB load balancer in front of NodePorts</td></tr><tr><td>ExternalName</td><td>A DNS alias to a name outside the cluster</td></tr><tr><td>Headless (clusterIP: None)</td><td>DNS returns pod IPs directly; used by StatefulSets</td></tr></tbody></table></div></div><div><h3>Probes</h3><div class="tbl"><table><thead><tr><th>Probe</th><th>Question</th><th>On failure</th></tr></thead><tbody><tr><td>startupProbe</td><td>Has the app finished starting?</td><td>Keep waiting, up to failureThreshold × periodSeconds; then restart</td></tr><tr><td>readinessProbe</td><td>Can it take traffic right now?</td><td>Removed from Service endpoints; not restarted</td></tr><tr><td>livenessProbe</td><td>Is it stuck?</td><td>Container restarted; never point it at dependencies like the database</td></tr></tbody></table></div></div><div class="wide"><h3>Recent changes worth knowing</h3><div class="tbl"><table><thead><tr><th>Change</th><th>Status</th></tr></thead><tbody><tr><td>Ingress NGINX controller</td><td>Retired by Kubernetes SIG Network in March 2026: no further fixes; migrate to Gateway API or another controller</td></tr><tr><td>kube-proxy nftables mode</td><td>GA since 1.33; iptables still the default</td></tr><tr><td>kube-proxy IPVS mode</td><td>Deprecated in 1.35; removal planned</td></tr><tr><td>Native sidecar containers</td><td>Stable since 1.33</td></tr><tr><td>In-place pod resize</td><td>Stable since 1.35: change CPU and memory without recreating the pod</td></tr><tr><td>ValidatingAdmissionPolicy (CEL)</td><td>Stable since 1.30</td></tr></tbody></table></div></div><div class="wide"><h3>A Deployment with the essentials</h3><div class="codebox"><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart
+  namespace: shop
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: cart}
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}   # never drop below 3 ready pods
+  template:
+    metadata:
+      labels: {app: cart}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: cart
+        image: ghcr.io/educateme/cart:1.5
+        ports: [{containerPort: 8080}]
+        resources:
+          requests: {cpu: 250m, memory: 512Mi}           # what the scheduler and HPA use
+          limits: {memory: 512Mi}
+        startupProbe:
+          httpGet: {path: /actuator/health/liveness, port: 8080}
+          failureThreshold: 30
+          periodSeconds: 2
+        readinessProbe:
+          httpGet: {path: /actuator/health/readiness, port: 8080}
+        livenessProbe:
+          httpGet: {path: /actuator/health/liveness, port: 8080}
+        lifecycle:
+          preStop: {sleep: {seconds: 5}}                 # let endpoints update before shutdown
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [&quot;ALL&quot;]}</code></pre></div></div><div><h3>Service and Gateway API route</h3><div class="codebox"><pre><code>apiVersion: v1
+kind: Service
+metadata: {name: cart, namespace: shop}
+spec:
+  selector: {app: cart}
+  ports: [{port: 80, targetPort: 8080}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: shop, namespace: shop}
+spec:
+  parentRefs: [{name: public-gateway, namespace: infra}]
+  hostnames: [&quot;shop.example.com&quot;]
+  rules:
+  - matches: [{path: {type: PathPrefix, value: /cart}}]
+    backendRefs: [{name: cart, port: 80}]</code></pre></div></div><div><h3>RBAC and autoscaling</h3><div class="codebox"><pre><code>apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: deployer, namespace: shop}
+rules:
+- apiGroups: [&quot;apps&quot;]
+  resources: [&quot;deployments&quot;]
+  verbs: [&quot;get&quot;, &quot;list&quot;, &quot;create&quot;, &quot;update&quot;, &quot;patch&quot;]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: dev-deployer, namespace: shop}
+subjects: [{kind: Group, name: dev, apiGroup: rbac.authorization.k8s.io}]
+roleRef: {kind: Role, name: deployer, apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: cart, namespace: shop}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: cart}
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+  - type: Resource
+    resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://kubernetes.io/blog/2026/04/22/kubernetes-v1-36-release/">Kubernetes v1.36 release (April 2026)</a></li><li><a href="https://www.kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/">Ingress NGINX retirement: what you need to know</a></li><li><a href="https://kubernetes.io/blog/2025/02/28/nftables-kube-proxy/">NFTables mode for kube-proxy</a></li><li><a href="https://kubernetes.io/blog/2026/11/16/ipvs-removal/">Scheduling the removal of the kube-proxy IPVS backend</a></li><li><a href="https://kubernetes.io/blog/2025/12/19/kubernetes-v1-35-in-place-pod-resize-ga/">Kubernetes 1.35: In-place pod resize graduates to stable</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Versions and statuses checked in December 2026. <a href="containers.html#kubernetes">Container orchestration: Kubernetes</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container Orchestration</title>
+<meta name="claude:search" content="An animated explainer series on container orchestration: how Docker builds and runs containers, and how Kubernetes schedules, heals and scales them across a cluster. Each chapter is a diagram where a magenta token carries real commands and API calls between components, with links to deep dives on Docker internals and Kubernetes in production.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:620px;position:relative}
+.route::before{content:"";position:absolute;left:25%;right:25%;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>Container orchestration</h1>
+<p>A container packages an app with everything it needs and runs it as an isolated process. Docker builds and runs containers on one machine; Kubernetes runs thousands of them across a cluster, keeping them placed, healthy and scaled. Start with Docker, then see what an orchestrator adds.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#docker"><i>1</i><strong>Docker</strong><span>one machine</span></a></li>
+<li><a href="#kubernetes"><i>2</i><strong>Kubernetes</strong><span>a whole cluster</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="docker"><div class="wrap">
+<h2>1. Docker: from Dockerfile to running container</h2>
+<p class="lede">Docker turns a Dockerfile into an image made of cached layers, ships it through a registry, and runs it by handing off to containerd and runc, which ask the Linux kernel for an isolated process. No virtual machine is involved.</p>
+<a class="more" href="docker-deep.html">Deep dive: layers, networking, isolation, Dockerfile and Compose →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="docker"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The docker CLI asks dockerd to build and push an image, then to run it; dockerd pulls layers, hands off to containerd, which calls runc, which asks the Linux kernel for namespaces and cgroups."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Image vs container</dt><dd>An image is a read-only template made of layers; a container is a running process started from it, with its own writable layer.</dd><dt>OCI</dt><dd>The Open Container Initiative standards for image format and runtime, so images built by Docker run on containerd, CRI-O, Podman or Kubernetes alike.</dd><dt>Container vs VM</dt><dd>A VM virtualises hardware and boots its own kernel; a container shares the host kernel, so it starts in milliseconds but isolates less.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="kubernetes"><div class="wrap">
+<h2>2. Kubernetes: from YAML to running pods</h2>
+<p class="lede">You never tell Kubernetes what to do; you tell it what you want. The API server stores that desired state in etcd, and independent control loops keep nudging the real world until it matches, including after a crash.</p>
+<a class="more" href="kubernetes-deep.html">Deep dive: Services, rolling updates, autoscaling, RBAC and admission →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kubernetes"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="kubectl sends a Deployment to the API server; etcd stores it; controllers and the scheduler create and place pods; kubelets on each node start them, and a crashed pod is replaced."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Desired vs actual state</dt><dd>The spec is what you asked for; the status is what exists. Every controller loops: observe, compare, act.</dd><dt>Watch</dt><dd>Components don't call each other. They all talk only to the API server and subscribe to changes on the objects they care about.</dd><dt>Pod</dt><dd>One or more containers that share a network address and are scheduled together. Pods are disposable; Deployments and Services give them a stable identity.</dd></dl></div></div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Simplified for teaching: one representative path per chapter. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>
