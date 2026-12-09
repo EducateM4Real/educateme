@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Query Optimization</title>
+<meta name="claude:search" content="Deep dive: query optimization. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="databases.html#optimize">← Database series: Query optimization</a>
+<h1>Deep dive: query optimization</h1>
+<p>How to read an execution plan and spot where the optimizer went wrong, how the three join algorithms work and when each wins, and the anti-patterns behind most slow application queries.</p>
+<nav class="pills" aria-label="On this page"><a href="#qplan">Reading an execution plan</a><a href="#qjoin">Join algorithms</a><a href="#qanti">Query anti-patterns</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="qplan"><div class="wrap">
+<h2>Reading an execution plan</h2>
+<p class="lede">A plan is a tree of operators. The most useful thing to look for is a step where estimated and actual row counts disagree.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="qplan"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A query plan with Limit, Sort and Nested Loop nodes; a sequential scan on orders was estimated at 10 rows but returned 80,000, causing 80,000 index lookups on customers; buffers show cache hits and disk reads."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="qjoin"><div class="wrap">
+<h2>Join algorithms</h2>
+<p class="lede">Nested loop, hash join and merge join each win in different conditions. The optimizer picks from its row estimates.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="qjoin"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Two inputs can be joined by a nested loop, best for few outer rows with an index on the inner side; a hash join, best for large unsorted inputs; or a merge join, best when both inputs are already sorted."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="qanti"><div class="wrap">
+<h2>Query anti-patterns</h2>
+<p class="lede">Three habits that make fast databases slow, and the rewrites that fix them.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="qanti"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="N plus 1 queries are fixed by joining or batching; functions on indexed columns are fixed with sargable predicates or expression indexes; SELECT star and deep OFFSET are fixed with named columns and keyset pagination."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Reading EXPLAIN ANALYZE output</h3><div class="codebox"><pre><code>EXPLAIN (ANALYZE, BUFFERS)
+SELECT o.id, o.placed_at, c.name
+FROM orders o JOIN customers c ON c.id = o.customer_id
+WHERE o.status = &#x27;open&#x27; AND o.placed_at &gt;= now() - interval &#x27;7 days&#x27;
+ORDER BY o.placed_at DESC LIMIT 20;
+
+Limit  (cost=… rows=20) (actual time=1840.2..1840.3 rows=20 loops=1)
+  -&gt;  Sort  (rows=10) (actual rows=20 loops=1)
+        Sort Key: o.placed_at DESC   Sort Method: top-N heapsort
+        -&gt;  Nested Loop  (rows=10) (actual rows=80112 loops=1)        &lt;- estimate 10, actual 80,112
+              -&gt;  Seq Scan on orders o  (rows=10) (actual rows=80112)
+                    Filter: (status = &#x27;open&#x27; AND placed_at &gt;= …)
+                    Rows Removed by Filter: 4919888                    &lt;- read 5M rows to keep 80k
+                    Buffers: shared hit=9120 read=41377                &lt;- mostly from disk
+              -&gt;  Index Scan using customers_pkey on customers c  (actual rows=1 loops=80112)
+Planning Time: 0.4 ms
+Execution Time: 1840.9 ms</code></pre></div></div><div class="wide"><h3>What to look for</h3><div class="tbl"><table><thead><tr><th>In the plan</th><th>Usually means</th><th>Try</th></tr></thead><tbody><tr><td>Seq Scan / Table Scan with many rows removed by filter</td><td>No usable index</td><td>Composite or partial index on the filter</td></tr><tr><td>Estimated rows far from actual</td><td>Stale or missing statistics, correlated columns</td><td>ANALYZE, extended statistics</td></tr><tr><td>Nested loop with a huge loops count</td><td>Wrong join choice from a bad estimate</td><td>Fix the estimate; index the inner side</td></tr><tr><td>Sort with "external merge" or spills</td><td>Sort larger than working memory</td><td>Index that delivers the order; raise work_mem for that query</td></tr><tr><td>Key Lookup / heap fetches per row</td><td>Index not covering</td><td>INCLUDE the needed columns</td></tr><tr><td>Large Buffers read</td><td>Data not in memory</td><td>Better indexes; check cache size</td></tr></tbody></table></div></div><div><h3>Finding slow queries</h3><div class="tbl"><table><thead><tr><th>Engine</th><th>Tool</th></tr></thead><tbody><tr><td>PostgreSQL</td><td><code>pg_stat_statements</code>, <code>auto_explain</code>, <code>log_min_duration_statement</code></td></tr><tr><td>SQL Server</td><td>Query Store, Extended Events, <code>sys.dm_exec_query_stats</code></td></tr><tr><td>MySQL</td><td>Slow query log, <code>performance_schema</code>, <code>EXPLAIN ANALYZE</code></td></tr><tr><td>MongoDB</td><td>Database profiler, <code>explain("executionStats")</code></td></tr><tr><td>Any</td><td>APM traces showing the SQL behind slow requests (DevOps series)</td></tr></tbody></table></div></div><div><h3>Rewrites that help</h3><ul><li><b>Sargable filters</b>: compare bare columns; move functions to the constant side.</li><li><b>EXISTS instead of IN or DISTINCT joins</b> when you only need to know a match exists.</li><li><b>UNION ALL</b> instead of UNION when duplicates are impossible.</li><li><b>Keyset pagination</b> instead of large OFFSET.</li><li><b>Batch writes</b>: multi-row INSERT or COPY instead of row-by-row.</li><li><b>Parameterised queries</b> so plans are reused; beware a cached plan tuned for an unusual first value (parameter sniffing in SQL Server).</li><li><b>Pre-aggregate</b> heavy reports into summary tables or materialized views.</li></ul></div><div><h3>Fixing N + 1 in ORMs</h3><div class="tbl"><table><thead><tr><th>ORM</th><th>Eager loading</th></tr></thead><tbody><tr><td>Entity Framework Core</td><td><code>.Include(o =&gt; o.Customer)</code></td></tr><tr><td>Hibernate / JPA</td><td><code>JOIN FETCH</code>, entity graphs, batch fetching</td></tr><tr><td>Django</td><td><code>select_related</code>, <code>prefetch_related</code></td></tr><tr><td>ActiveRecord (Rails)</td><td><code>includes</code>, <code>preload</code></td></tr><tr><td>Prisma</td><td><code>include</code></td></tr><tr><td>Sequelize</td><td><code>include</code></td></tr></tbody></table></div><p>Log SQL per request in development and fail tests when a request issues more than a set number of queries.</p></div><div><h3>When the query is fine but the database is not</h3><ul><li>Lock waits: long transactions blocking others (see the transactions deep dive).</li><li>Connection storms: use a pool (PgBouncer, HikariCP) sized to the database, not the app.</li><li>Bloat and missing VACUUM, or fragmented indexes.</li><li>Memory too small for the working set: rising disk reads.</li><li>Read-heavy load: add read replicas or a cache (Redis).</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.postgresql.org/docs/current/using-explain.html">PostgreSQL docs: Using EXPLAIN</a></li><li><a href="https://www.postgresql.org/docs/current/pgstatstatements.html">PostgreSQL docs: pg_stat_statements</a></li><li><a href="https://learn.microsoft.com/en-us/sql/relational-databases/performance/monitoring-performance-by-using-the-query-store">SQL Server: Monitoring performance with Query Store</a></li><li><a href="https://use-the-index-luke.com/sql/join">Use The Index, Luke: Join operations</a></li><li><a href="https://explain.dalibo.com/">explain.dalibo.com: visual plan reader</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for PostgreSQL 18, SQL Server 2025, MySQL 8 and MongoDB 8; checked in December 2026. <a href="databases.html#optimize">Database series: Query optimization</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

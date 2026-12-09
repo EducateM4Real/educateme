@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Modeling</title>
+<meta name="claude:search" content="Deep dive: relational and non-relational data modeling. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="databases.html#modeling">← Database series: Data modeling</a>
+<h1>Deep dive: relational and non-relational data modeling</h1>
+<p>How to turn a business into tables with normalisation, how document databases decide what to embed, and how key-value and wide-column stores are designed around their queries. Ends with a guide to choosing between them.</p>
+<nav class="pills" aria-label="On this page"><a href="#dbnorm">Normalisation</a><a href="#dbdoc">Document modelling</a><a href="#dbnosql">Key design for key-value and wide-column stores</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="dbnorm"><div class="wrap">
+<h2>Normalisation</h2>
+<p class="lede">Store each fact once. The normal forms are a checklist for finding facts stored in the wrong place.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dbnorm"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A spreadsheet-style table causes update anomalies; first normal form splits lists into rows, second moves the customer to its own table, third removes facts about non-key columns, giving normalised tables; deliberate denormalisation follows only for measured needs."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dbdoc"><div class="wrap">
+<h2>Document modelling</h2>
+<p class="lede">Embed what is read together and bounded; reference what is shared or grows without limit.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dbdoc"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Access patterns decide whether to embed order items inside the order document, reference shared products by ID, or keep a bounded subset of reviews, avoiding unbounded arrays."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dbnosql"><div class="wrap">
+<h2>Key design for key-value and wide-column stores</h2>
+<p class="lede">No joins, no ad-hoc queries: every access pattern becomes a key lookup or a range read on a key you designed.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dbnosql"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Get customer, customer’s orders and order by ID map to a partition key, a sort key and a secondary index; items for customer 42 share a partition; one heavily used key creates a hot partition."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div><h3>The same orders, relational</h3><div class="codebox"><pre><code>CREATE TABLE customers (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email      text NOT NULL UNIQUE,
+  name       text NOT NULL
+);
+
+CREATE TABLE products (
+  sku        text PRIMARY KEY,
+  name       text NOT NULL,
+  price      numeric(12,2) NOT NULL CHECK (price &gt;= 0)
+);
+
+CREATE TABLE orders (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id bigint NOT NULL REFERENCES customers(id),
+  placed_at   timestamptz NOT NULL DEFAULT now(),
+  status      text NOT NULL CHECK (status IN (&#x27;open&#x27;,&#x27;paid&#x27;,&#x27;shipped&#x27;,&#x27;cancelled&#x27;))
+);
+CREATE INDEX ON orders (customer_id, placed_at DESC);
+
+CREATE TABLE order_items (               -- the many-to-many between orders and products
+  order_id    bigint NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  sku         text   NOT NULL REFERENCES products(sku),
+  qty         int    NOT NULL CHECK (qty &gt; 0),
+  unit_price  numeric(12,2) NOT NULL,     -- price paid, frozen at order time
+  PRIMARY KEY (order_id, sku)
+);</code></pre></div></div><div><h3>…and as a document</h3><div class="codebox"><pre><code>// orders collection (MongoDB)
+{
+  _id: ObjectId(&quot;…&quot;),
+  customer: { id: 42, name: &quot;Ada Lovelace&quot; },     // snapshot for display
+  placedAt: ISODate(&quot;2026-12-01T14:02:00Z&quot;),
+  status: &quot;paid&quot;,
+  items: [                                        // embedded: bounded, read together
+    { sku: &quot;KB-01&quot;, name: &quot;Keyboard&quot;, qty: 1, unitPrice: NumberDecimal(&quot;89.00&quot;) },
+    { sku: &quot;MS-02&quot;, name: &quot;Mouse&quot;,    qty: 2, unitPrice: NumberDecimal(&quot;25.00&quot;) }
+  ],
+  total: NumberDecimal(&quot;139.00&quot;)
+}
+db.orders.createIndex({ &quot;customer.id&quot;: 1, placedAt: -1 })</code></pre></div><p>The single-table DynamoDB version stores <code>PK=CUST#42, SK=PROFILE</code> and <code>PK=CUST#42, SK=ORDER#2026-12-01#1182</code> items side by side.</p></div><div class="wide"><h3>Relationships in each model</h3><div class="tbl"><table><thead><tr><th>Relationship</th><th>Relational</th><th>Document</th><th>Key-value / wide-column</th><th>Graph</th></tr></thead><tbody><tr><td>One-to-one</td><td>Same table, or a table sharing the key</td><td>Embed</td><td>Same item</td><td>Edge</td></tr><tr><td>One-to-many (bounded)</td><td>Foreign key on the many side</td><td>Embed an array</td><td>Same partition, sort key per child</td><td>Edges</td></tr><tr><td>One-to-many (unbounded)</td><td>Foreign key</td><td>Reference from the child</td><td>Same partition, paginate the range</td><td>Edges</td></tr><tr><td>Many-to-many</td><td>Junction table</td><td>Arrays of IDs on one or both sides</td><td>Adjacency list items + an index</td><td>Edges (natural fit)</td></tr><tr><td>Hierarchies, networks</td><td>Recursive CTEs, closure tables</td><td>Parent references, materialized paths</td><td>Hard</td><td>Traversals</td></tr></tbody></table></div></div><div class="wide"><h3>Choosing a data model</h3><div class="tbl"><table><thead><tr><th>Model</th><th>Strong at</th><th>Weak at</th><th>Examples</th></tr></thead><tbody><tr><td>Relational</td><td>Integrity, ad-hoc queries, joins, transactions</td><td>Horizontal write scaling (without extra tooling)</td><td>PostgreSQL, SQL Server, MySQL, Oracle</td></tr><tr><td>Document</td><td>Aggregates read as a unit, evolving fields</td><td>Cross-document queries and constraints</td><td>MongoDB, Cosmos DB, Couchbase</td></tr><tr><td>Key-value</td><td>Huge scale, single-digit-millisecond lookups</td><td>Anything not by key</td><td>DynamoDB, Redis</td></tr><tr><td>Wide-column</td><td>Massive write throughput, time series</td><td>Joins, ad-hoc queries</td><td>Cassandra, ScyllaDB, Bigtable</td></tr><tr><td>Graph</td><td>Deep relationship traversals</td><td>Bulk analytics, simple CRUD</td><td>Neo4j, Neptune</td></tr><tr><td>Search engine</td><td>Full text, relevance, facets</td><td>Being the system of record</td><td>Elasticsearch, OpenSearch</td></tr></tbody></table></div></div><div><h3>Modelling checklist</h3><ul><li>Write down the entities, relationships and the top access patterns with their frequency.</li><li>Relational: normalise to 3NF first; denormalise only for a measured need.</li><li>Document: embed bounded, read-together data; reference shared or growing data.</li><li>Key-value and wide-column: one key design per access pattern; check for hot keys.</li><li>Decide what must be strongly consistent and transactional (money, inventory).</li><li>Many systems combine models: relational system of record, search index and cache built from it.</li></ul></div><div><h3>Normal forms in one line each</h3><div class="tbl"><table><thead><tr><th>Form</th><th>Rule</th></tr></thead><tbody><tr><td>1NF</td><td>Atomic values, no repeating groups, a key per row</td></tr><tr><td>2NF</td><td>No column depends on only part of a composite key</td></tr><tr><td>3NF</td><td>No column depends on another non-key column</td></tr><tr><td>BCNF</td><td>Every determinant is a candidate key</td></tr><tr><td>4NF, 5NF</td><td>No independent multi-valued facts or join dependencies in one table (rarely needed in practice)</td></tr></tbody></table></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.postgresql.org/docs/current/ddl.html">PostgreSQL docs: Data definition</a></li><li><a href="https://www.mongodb.com/docs/manual/data-modeling/">MongoDB docs: Data modeling</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/data-modeling.html">AWS docs: DynamoDB data modeling</a></li><li><a href="https://cassandra.apache.org/doc/latest/cassandra/developing/data-modeling/">Apache Cassandra: Data modeling</a></li><li><a href="https://neo4j.com/docs/getting-started/data-modeling/">Neo4j: Graph data modeling</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for PostgreSQL 18, SQL Server 2025, MySQL 8 and MongoDB 8; checked in December 2026. <a href="databases.html#modeling">Database series: Data modeling</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

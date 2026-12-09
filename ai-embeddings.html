@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embeddings</title>
+<meta name="claude:search" content="Deep dive: embedding spaces and vector search. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="ai.html#embeddings">← AI and ML: Embedding spaces</a>
+<h1>Deep dive: embedding spaces and vector search</h1>
+<p>What similarity and distance actually compute, how many dimensions you need, the jobs embeddings do in real systems, and how vector search keeps working at a hundred million vectors.</p>
+<nav class="pills" aria-label="On this page"><a href="#aisim">Similarity, distance and dimensions</a><a href="#aiuses">What embeddings do</a><a href="#aiann">Vector search at scale</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="aisim"><div class="wrap">
+<h2>Similarity, distance and dimensions</h2>
+<p class="lede">Three ways to measure closeness, why they agree once vectors are normalized, and what dimensionality costs.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aisim"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Vectors a and b compared by dot product, cosine similarity and Euclidean distance; after normalizing to unit length all three rank results the same; more dimensions cost more; Matryoshka models can be truncated."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aiuses"><div class="wrap">
+<h2>What embeddings do</h2>
+<p class="lede">Retrieval is the famous one, but the same vectors cluster, classify, deduplicate and route.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiuses"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Embeddings feed retrieval for semantic search and RAG, clustering into themes and duplicates, and classification by nearest labeled examples for routing."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aiann"><div class="wrap">
+<h2>Vector search at scale</h2>
+<p class="lede">Exact search stops working somewhere past a million vectors. Approximate indexes, compression, sharding and careful filtering take over.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiann"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A query vector skips exact search over 100 million vectors and uses an HNSW graph; quantization shrinks memory, shards spread the index, filters are applied during search, and the top 100 candidates are rescored at full precision."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Embeddings with pgvector</h3><div class="codebox"><pre><code>CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE chunks (
+  id         bigserial PRIMARY KEY,
+  doc_id     text NOT NULL,
+  tenant_id  text NOT NULL,
+  content    text NOT NULL,
+  model      text NOT NULL,              -- which embedding model made this vector
+  embedding  vector(1024) NOT NULL
+);
+
+-- Approximate index; vector_cosine_ops matches cosine distance (&lt;=&gt;)
+CREATE INDEX ON chunks USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+CREATE INDEX ON chunks (tenant_id);
+
+SET hnsw.ef_search = 100;                -- higher = better recall, slower
+SET hnsw.iterative_scan = relaxed_order; -- keep scanning when filters remove results (0.8+)
+
+SELECT id, content, 1 - (embedding &lt;=&gt; $1) AS cosine_similarity
+FROM chunks
+WHERE tenant_id = &#x27;acme&#x27;
+ORDER BY embedding &lt;=&gt; $1                -- $1 = the query embedding
+LIMIT 10;</code></pre></div></div><div class="wide"><h3>Distance measures</h3><div class="tbl"><table><thead><tr><th>Measure</th><th>Formula</th><th>pgvector operator</th><th>Use when</th></tr></thead><tbody><tr><td>Cosine distance</td><td>1 − cos(a, b)</td><td><code>&lt;=&gt;</code></td><td>Default for text embeddings</td></tr><tr><td>Negative inner product</td><td>−(a · b)</td><td><code>&lt;#&gt;</code></td><td>Normalized vectors (fastest), or models trained for dot product</td></tr><tr><td>Euclidean (L2)</td><td>‖a − b‖</td><td><code>&lt;-&gt;</code></td><td>Models trained with L2; image features</td></tr><tr><td>Hamming</td><td>differing bits</td><td><code>&lt;~&gt;</code></td><td>Binary-quantized vectors</td></tr></tbody></table></div></div><div><h3>Choosing an embedding model</h3><ul><li>Check retrieval benchmarks (MTEB) but test on your own queries: rankings change by domain.</li><li>Match the language, the domain (code, legal, medical) and the maximum input length to your data.</li><li>Some models expect a prefix such as <code>query:</code> or <code>passage:</code>; using the wrong one hurts.</li><li>Smaller dimensions or Matryoshka truncation cut storage and latency; measure the quality loss.</li><li>Multimodal models (CLIP-style) embed images and text into one space.</li><li>Pin the model version. Changing models means re-embedding everything.</li></ul></div><div><h3>ANN index types</h3><div class="tbl"><table><thead><tr><th>Index</th><th>How</th><th>Strengths</th><th>Weaknesses</th></tr></thead><tbody><tr><td>Flat (exact)</td><td>Compare with all</td><td>Perfect recall</td><td>Linear time</td></tr><tr><td>HNSW</td><td>Layered neighbour graph</td><td>Fast, high recall, incremental inserts</td><td>Memory hungry; slow to build</td></tr><tr><td>IVF</td><td>Cluster, search nearest clusters</td><td>Less memory, fast builds</td><td>Needs training; recall depends on probes</td></tr><tr><td>IVF-PQ</td><td>IVF + product quantization</td><td>Billions of vectors</td><td>Lower recall; rescore needed</td></tr><tr><td>DiskANN</td><td>Graph on SSD</td><td>Indexes larger than RAM</td><td>SSD latency</td></tr></tbody></table></div></div><div><h3>Memory per 100 million vectors (1,024 dimensions)</h3><div class="tbl"><table><thead><tr><th>Storage</th><th>Bytes per vector</th><th>Total</th></tr></thead><tbody><tr><td>float32</td><td>4,096</td><td>≈ 410 GB</td></tr><tr><td>float16 (halfvec)</td><td>2,048</td><td>≈ 205 GB</td></tr><tr><td>int8</td><td>1,024</td><td>≈ 102 GB</td></tr><tr><td>binary (1 bit)</td><td>128</td><td>≈ 13 GB</td></tr><tr><td>256-dim Matryoshka, float16</td><td>512</td><td>≈ 51 GB</td></tr></tbody></table></div><p>Plus index overhead (HNSW adds roughly the graph links per vector). Rescore binary or int8 candidates with full vectors to recover quality.</p></div><div><h3>Vector stores</h3><div class="tbl"><table><thead><tr><th>Option</th><th>Good fit</th></tr></thead><tbody><tr><td>pgvector (PostgreSQL)</td><td>Up to tens of millions of vectors next to your relational data, with transactions and SQL filters</td></tr><tr><td>OpenSearch, Elasticsearch</td><td>Hybrid keyword + vector search in one engine</td></tr><tr><td>Pinecone, Weaviate, Qdrant, Milvus</td><td>Dedicated, horizontally scaled vector search, multi-tenancy</td></tr><tr><td>Cloud services (Azure AI Search, Vertex AI, S3 Vectors)</td><td>Managed, integrated with the platform</td></tr><tr><td>FAISS, hnswlib (libraries)</td><td>In-process indexes for batch jobs and research</td></tr></tbody></table></div></div><div><h3>Operating at scale</h3><ul><li>Measure recall@k against exact search on a sample, regularly.</li><li>Use separate collections or partitions per tenant when tenants must never mix.</li><li>Plan re-embedding: new index alongside the old, dual-write, backfill, compare, switch an alias.</li><li>Deletes and updates fragment graph indexes; schedule rebuilds or vacuum.</li><li>Cache embeddings of frequent queries.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://github.com/pgvector/pgvector">pgvector README</a></li><li><a href="https://huggingface.co/spaces/mteb/leaderboard">MTEB leaderboard</a></li><li><a href="https://arxiv.org/abs/1603.09320">Malkov and Yashunin: HNSW paper</a></li><li><a href="https://arxiv.org/abs/2205.13147">Kusupati et al.: Matryoshka Representation Learning</a></li><li><a href="https://faiss.ai/">FAISS documentation</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Specifications and tools checked in December 2026; sample names and numbers are marked. <a href="ai.html#embeddings">AI and ML: Embedding spaces</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

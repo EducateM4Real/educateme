@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP</title>
+<meta name="claude:search" content="Deep dive: the Model Context Protocol. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="ai.html#mcp">← AI and ML: Model Context Protocol</a>
+<h1>Deep dive: the Model Context Protocol</h1>
+<p>How MCP works under the current specification, 2026-07-28: stateless requests that scale on ordinary HTTP infrastructure, OAuth for remote servers, and multi round-trip requests when a server needs more input from the user.</p>
+<nav class="pills" aria-label="On this page"><a href="#mcpcall">A tool call, end to end</a><a href="#mcpauth">Authorization for remote servers</a><a href="#mcpmrtr">Multi round-trip requests</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="mcpcall"><div class="wrap">
+<h2>A tool call, end to end</h2>
+<p class="lede">Every request now carries its own protocol version and capabilities, so any server instance can answer any request.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="mcpcall"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An MCP client optionally calls server/discover, lists tools with caching, then posts a tools/call through a round-robin load balancer to any stateless server instance, which calls the backend API with the user’s token and returns a complete result."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="mcpauth"><div class="wrap">
+<h2>Authorization for remote servers</h2>
+<p class="lede">Remote MCP servers are OAuth resource servers. Clients discover the authorization server, get a token bound to that server, and use it on every call.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="mcpauth"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client calls the MCP server without a token and receives 401 with a resource metadata URL, fetches the metadata, runs the authorization code flow with PKCE while the user signs in, validates the issuer, and calls the server with a bearer token."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="mcpmrtr"><div class="wrap">
+<h2>Multi round-trip requests</h2>
+<p class="lede">When a tool needs an answer from the user mid-call, the server returns &quot;input required&quot; and the client retries with the answer: no held-open connections.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="mcpmrtr"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The model calls a deploy tool; the server returns input_required asking which environment; the client shows the user a form; the user answers production; the client retries with inputResponses and requestState; the server completes."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>A minimal MCP server (Python SDK)</h3><div class="codebox"><pre><code>from mcp.server.fastmcp import FastMCP
+
+mcp = FastMCP(&quot;orders&quot;)
+
+@mcp.tool()
+def get_order(order_id: str) -&gt; dict:
+    &quot;&quot;&quot;Look up an order by its 4-digit ID. Returns status, total and delivery date.&quot;&quot;&quot;
+    return db.orders.get(order_id)            # your data access
+
+@mcp.resource(&quot;orders://{order_id}/invoice&quot;)
+def invoice(order_id: str) -&gt; str:
+    &quot;&quot;&quot;The invoice for an order, as Markdown.&quot;&quot;&quot;
+    return render_invoice(order_id)
+
+@mcp.prompt()
+def refund_review(order_id: str) -&gt; str:
+    return f&quot;Review order {order_id} against the refund policy and recommend an action.&quot;
+
+if __name__ == &quot;__main__&quot;:
+    mcp.run()                                  # stdio by default; use streamable-http for remote</code></pre></div></div><div class="wide"><h3>The building blocks</h3><div class="tbl"><table><thead><tr><th>Primitive</th><th>Offered by</th><th>Controlled by</th><th>Example</th></tr></thead><tbody><tr><td>Tools</td><td>Server</td><td>The model (with host approval)</td><td>create_issue, run_query</td></tr><tr><td>Resources</td><td>Server</td><td>The application</td><td>A file, a table schema, by URI</td></tr><tr><td>Prompts</td><td>Server</td><td>The user</td><td>A slash command template</td></tr><tr><td>Elicitation</td><td>Client</td><td>The user</td><td>A form or URL the server asks the host to show</td></tr><tr><td>Extensions</td><td>Either</td><td>Negotiated per request</td><td>Tasks (long-running work), enterprise-managed authorization</td></tr></tbody></table></div></div><div><h3>What changed in 2026-07-28</h3><div class="tbl"><table><thead><tr><th>Before (2025-11-25)</th><th>Now (2026-07-28)</th></tr></thead><tbody><tr><td><code>initialize</code> handshake, then a session</td><td>No handshake; version and capabilities in every request’s <code>_meta</code></td></tr><tr><td><code>Mcp-Session-Id</code> header</td><td>Removed; state passed as explicit handles in tool arguments</td></tr><tr><td>Server-to-client requests (sampling, elicitation, roots)</td><td>Multi round-trip requests: <code>input_required</code> results, then retry</td></tr><tr><td>Body-only routing</td><td><code>Mcp-Method</code> and <code>Mcp-Name</code> headers on HTTP requests</td></tr><tr><td>Re-list tools often</td><td><code>ttlMs</code> and <code>cacheScope</code> on list results</td></tr><tr><td>Dynamic client registration</td><td>Client ID Metadata Documents preferred; DCR deprecated</td></tr><tr><td>Sampling, Roots, Logging</td><td>Deprecated (12-month window)</td></tr><tr><td>Experimental tasks in core</td><td>Tasks moved to an official extension</td></tr></tbody></table></div></div><div><h3>Transports</h3><div class="tbl"><table><thead><tr><th>Transport</th><th>Use</th><th>Notes</th></tr></thead><tbody><tr><td>stdio</td><td>Local servers launched by the host</td><td>Inherits the user’s machine permissions; log to stderr</td></tr><tr><td>Streamable HTTP</td><td>Remote servers</td><td>One endpoint, POST per request, optional streamed response; OAuth</td></tr><tr><td>HTTP+SSE</td><td>Legacy</td><td>Deprecated; migrate</td></tr></tbody></table></div></div><div class="wide"><h3>Security risks and defences</h3><div class="tbl"><table><thead><tr><th>Risk</th><th>What happens</th><th>Defence</th></tr></thead><tbody><tr><td>Tool poisoning</td><td>Malicious instructions hidden in a tool description</td><td>Install servers from trusted sources; review and pin; show descriptions to users</td></tr><tr><td>Prompt injection via results</td><td>Fetched content tells the model to misuse other tools</td><td>Treat results as data; approvals for side effects; limit tool combinations</td></tr><tr><td>Confused deputy, token passthrough</td><td>Server forwards the user’s token or uses broad credentials</td><td>Audience-bound tokens; never pass tokens through; per-user credentials</td></tr><tr><td>Over-broad scopes</td><td>An agent can do far more than the task needs</td><td>Least-privilege scopes; separate read and write servers</td></tr><tr><td>Local server compromise</td><td>A stdio server runs arbitrary code as the user</td><td>Sandboxing, signed packages, allowlists by administrators</td></tr><tr><td>Rug pull</td><td>A trusted server changes its tools later</td><td>Pin versions; alert on tool-list changes</td></tr></tbody></table></div></div><div><h3>Designing good MCP servers</h3><ul><li>Design tools around user tasks ("create_invoice"), not around every API endpoint.</li><li>Keep tool lists small and descriptions precise; return tools in a stable order.</li><li>Return concise results with <code>structuredContent</code> and an output schema where useful.</li><li>Use resources for read-only context the app can attach; tools for actions.</li><li>Remote servers: OAuth with per-user tokens, rate limits, and audit logs.</li><li>Propagate <code>traceparent</code> in <code>_meta</code> so MCP calls appear in your agent traces.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://modelcontextprotocol.io/specification/2026-07-28">MCP specification 2026-07-28</a></li><li><a href="https://modelcontextprotocol.io/specification/2026-07-28/changelog">MCP 2026-07-28 changelog</a></li><li><a href="https://blog.modelcontextprotocol.io/posts/2026-07-28/">MCP blog: The 2026-07-28 specification</a></li><li><a href="https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices">MCP: Security best practices</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9728">RFC 9728: OAuth Protected Resource Metadata</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Specifications and tools checked in December 2026; sample names and numbers are marked. <a href="ai.html#mcp">AI and ML: Model Context Protocol</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

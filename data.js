@@ -1,5 +1,598 @@
 /* Diagram data for EducateMe explainers. See engine.js for the format. */
 window.DIAGRAMS={
+dbmodel:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Relational',end:1},{x:455,y:12,w:257,h:416,t:'Non-relational',end:1}],
+ nodes:{dom:{x:8,y:190,w:150,h:62,t:'The domain',s:'customers place orders'},cust:{x:220,y:56,w:150,h:62,t:'customers',s:'id, name, email'},ord:{x:220,y:190,w:150,h:62,t:'orders',s:'id, customer_id, …'},item:{x:220,y:324,w:150,h:62,t:'order_items',s:'order_id, sku, qty'},doc:{x:470,y:56,w:190,h:62,t:'Document',s:'order + items embedded'},kv:{x:470,y:190,w:190,h:62,t:'Key-value',s:'cart:42 → value'},graph:{x:470,y:324,w:190,h:62,t:'Graph',s:'who bought what'}},
+ steps:[
+ {ph:'Relational: model the things and their relationships'},
+ {a:'dom',b:'cust',m:'entity',h:'Find the entities',p:'Start from the business: the things it keeps facts about (customers, orders, products) and how they relate. An entity-relationship diagram is the usual sketch.'},
+ {a:'dom',b:'ord',m:'entity',h:'One table per entity',p:'Each table holds one kind of thing; each column one fact about it; each row is identified by a primary key.'},
+ {a:'dom',b:'item',m:'many-to-many → its own table',h:'Relationships shape the tables',p:'An order has many products and a product appears in many orders, so the relationship gets its own table, order_items, with a row per order line.'},
+ {a:'ord',b:'cust',m:'customer_id → customers.id',h:'Foreign keys link them',p:'Each fact is stored once and referenced by key (normalisation). Queries combine tables with joins, and any new question can be asked later.'},
+ {a:'item',b:'ord',m:'order_id → orders.id',h:'The database guards integrity',p:'Foreign keys, unique and check constraints stop bad data at the door, whatever application writes it.'},
+ {ph:'Non-relational: model for how the data is read'},
+ {a:'ord',b:'doc',m:'shape it for one read',h:'Document databases',p:'MongoDB, Cosmos DB: store the order with its items embedded, as the screen shows it, so one read returns everything. Fast and simple for known access patterns; harder for new questions across documents.'},
+ {a:'ord',b:'kv',m:'get and put by key',h:'Key-value and wide-column stores',p:'Redis, DynamoDB, Cassandra: you design keys around each query up front. Massive scale and predictable latency, little flexibility.'},
+ {a:'ord',b:'graph',m:'follow relationships',h:'Graph databases',p:'Neo4j, Neptune: relationships are first-class, so "customers who bought what my friends bought" is a short traversal instead of many self-joins. The deep dive covers each style.'}
+ ]},
+qopt:{
+ nodes:{slow:{x:8,y:40,w:150,h:58,t:'Slow page',s:'p95 = 2.4 s'},find:{x:180,y:40,w:150,h:58,t:'Find the query',s:'pg_stat_statements'},explain:{x:352,y:40,w:150,h:58,t:'EXPLAIN ANALYZE',s:'the real plan + timing'},read:{x:524,y:40,w:180,h:58,t:'Read the plan',s:'where time and rows go'},fix1:{x:524,y:330,w:180,h:62,t:'Add the right index',s:'WHERE + ORDER BY columns'},fix2:{x:352,y:330,w:150,h:62,t:'Rewrite',s:'let it use the index'},stats:{x:180,y:330,w:150,h:62,t:'Fix statistics',s:'ANALYZE'},verify:{x:8,y:330,w:150,h:62,t:'Verify',s:'2.4 s → 12 ms'}},
+ steps:[
+ {ph:'A query-tuning loop'},
+ {a:'slow',b:'find',m:'which query?',h:'Measure, don’t guess',p:'Query statistics (pg_stat_statements in PostgreSQL, Query Store in SQL Server) rank queries by total time. Fix the one with the biggest total, not the one that looks ugliest.'},
+ {a:'find',b:'explain',m:'run it with real values',h:'Get the actual plan',p:'EXPLAIN shows the optimizer’s plan and estimates; EXPLAIN ANALYZE runs the query and adds the real rows and time for every step.'},
+ {a:'explain',b:'read',m:'cost and row counts',h:'Find where the time goes',p:'Look for the slowest node, and for steps where estimated rows differ wildly from actual rows: that is where the optimizer made a bad choice.'},
+ {a:'read',b:'fix1',m:'Seq Scan on orders: 5M rows',mark:{fix1:'warn'},h:'Missing index',p:'Reading the whole table to return 20 rows. A composite index on (customer_id, placed_at) lets it seek straight to them.'},
+ {a:'fix1',b:'fix2',m:'WHERE date(placed_at) = …',mark:{fix1:''},h:'A query that cannot use the index',p:'Wrapping the column in a function hides it from the index. Rewrite as a range: placed_at >= ‘2026-12-01’ AND placed_at < ‘2026-12-02’.'},
+ {a:'fix2',b:'stats',m:'estimated 10, actual 80,000',h:'Bad estimates, bad plans',p:'The optimizer chose a nested loop expecting 10 rows. Refresh statistics, or add extended statistics for correlated columns.'},
+ {a:'stats',b:'verify',m:'re-run EXPLAIN ANALYZE',mark:{verify:'lead'},h:'Verify, then watch it',p:'Confirm the new plan and timing, then keep watching: plans change as data grows. The deep dive covers reading plans, join algorithms and common anti-patterns.'}
+ ]},
+dbnorm:{
+ nodes:{flat:{x:8,y:190,w:150,h:62,t:'One big sheet',s:'order, customer, items'},nf1:{x:220,y:56,w:150,h:62,t:'1NF',s:'one value per cell'},nf2:{x:220,y:190,w:150,h:62,t:'2NF',s:'facts on the whole key'},nf3:{x:220,y:324,w:150,h:62,t:'3NF',s:'no facts about non-keys'},anom:{x:470,y:56,w:190,h:62,t:'Update anomalies',s:'email in 300 rows'},tables:{x:470,y:190,w:190,h:62,t:'Normalised tables',s:'each fact once'},denorm:{x:470,y:324,w:190,h:62,t:'Denormalise on purpose',s:'for reads, kept in sync'}},
+ steps:[
+ {ph:'Normalisation, step by step'},
+ {a:'flat',b:'anom',m:'change one email: 300 updates',mark:{anom:'bad'},h:'The problem',p:'A spreadsheet-style table repeats the customer’s email on every order line. Change it in one row and not the others, and the data now disagrees with itself. Delete the last order and you lose the customer.'},
+ {a:'flat',b:'nf1',m:'split lists into rows',mark:{anom:''},h:'First normal form',p:'No lists or repeating groups in a cell: "items: A, B, C" becomes three rows. Each row has a key.'},
+ {a:'nf1',b:'nf2',m:'customer → own table',h:'Second normal form',p:'Every non-key column depends on the whole key. With key (order_id, sku), the customer depends only on order_id, so it moves out.'},
+ {a:'nf2',b:'nf3',m:'zip → city: own table',h:'Third normal form',p:'No column depends on another non-key column. "The key, the whole key, and nothing but the key."'},
+ {a:'nf3',b:'tables',m:'each fact once',h:'The result',p:'customers, orders, order_items, products: one place to change each fact, enforced by keys.'},
+ {a:'tables',b:'denorm',m:'only for a measured need',h:'Denormalising deliberately',p:'Reporting tables, a cached order total, or a document read model trade write complexity for read speed. Do it for a measured bottleneck, with a clear source of truth and a way to keep the copy in sync.'}
+ ]},
+dbdoc:{
+ nodes:{ap:{x:8,y:190,w:150,h:62,t:'Access patterns',s:'listed first'},embed:{x:220,y:56,w:150,h:62,t:'Embed',s:'read together, bounded'},ref:{x:220,y:190,w:150,h:62,t:'Reference',s:'shared or independent'},bucket:{x:220,y:324,w:150,h:62,t:'Subset or bucket',s:'latest 10 reviews'},order:{x:470,y:56,w:190,h:62,t:'order { items: […] }',s:'one read, one write'},product:{x:470,y:190,w:190,h:62,t:'items[].product_id',s:'products looked up'},limit:{x:470,y:324,w:190,h:62,t:'Unbounded arrays',s:'16 MB limit, slow updates'}},
+ steps:[
+ {ph:'Document modelling: embed or reference?'},
+ {a:'ap',b:'embed',m:'order page shows its items',h:'Start from the queries',p:'List how the application reads and writes data, with frequencies. In a document database the model follows these access patterns.'},
+ {a:'embed',b:'order',m:'items inside the order',h:'Embed what is read together',p:'Order lines belong to one order, are always shown with it, and their number is bounded. One document, one atomic write.'},
+ {a:'ap',b:'ref',m:'product shared by many orders',h:'Reference what is shared',p:'A product appears in many orders and changes independently. Store its ID, and copy only the fields that must be frozen at order time, such as the price paid.'},
+ {a:'ref',b:'product',m:'lookup or $lookup',h:'References cost extra reads',p:'Either a second query or an aggregation join. If you need many joins, the data may be relational after all.'},
+ {a:'ap',b:'bucket',m:'reviews grow forever',h:'Watch for growth',p:'Keep a small subset (latest 10 reviews) embedded for display and the full set in its own collection.'},
+ {a:'bucket',b:'limit',m:'avoid',mark:{limit:'bad'},h:'The anti-pattern',p:'An array that grows without bound makes documents huge and slow to update, and eventually hits MongoDB’s 16 MB document limit. Schema validation and versioned documents keep flexible schemas under control.'}
+ ]},
+dbnosql:{
+ nodes:{q1:{x:8,y:56,w:150,h:62,t:'Get customer',s:'by ID'},q2:{x:8,y:190,w:150,h:62,t:'Customer’s orders',s:'newest first'},q3:{x:8,y:324,w:150,h:62,t:'Order by its ID',s:'from an email link'},pk:{x:220,y:56,w:150,h:62,t:'Partition key',s:'PK = CUST#42'},sk:{x:220,y:190,w:150,h:62,t:'Sort key',s:'SK = ORDER#date'},gsi:{x:220,y:324,w:150,h:62,t:'Secondary index',s:'a second key'},item1:{x:470,y:56,w:190,h:62,t:'CUST#42 | PROFILE',s:'name, email'},item2:{x:470,y:190,w:190,h:62,t:'CUST#42 | ORDER#…',s:'sorted by date'},hot:{x:470,y:324,w:190,h:62,t:'Hot partition',s:'one key, all the traffic'}},
+ steps:[
+ {ph:'Key design in DynamoDB-style stores'},
+ {a:'q1',b:'pk',m:'PK = CUST#42, SK = PROFILE',h:'Every query names its key',p:'There are no joins and no ad-hoc queries. You list access patterns first, then design keys so each one is a single key lookup or range read.'},
+ {a:'pk',b:'item1',m:'one partition',h:'The partition key places data',p:'It is hashed to choose a partition, so related items with the same key live together.'},
+ {a:'q2',b:'sk',m:'begins_with(SK, "ORDER#")',h:'The sort key orders within a partition',p:'Orders sorted by date under the customer’s key: "newest 20 orders" is one range read. Several entity types share one table this way (single-table design).'},
+ {a:'sk',b:'item2',m:'range, newest first',h:'Pre-joined by design',p:'The customer and their orders come back in one query because the keys put them side by side.'},
+ {a:'q3',b:'gsi',m:'GSI keyed on order ID',h:'Other access paths need indexes',p:'A global secondary index copies items under a different key. Each one costs storage and write capacity, so add them per access pattern.'},
+ {a:'item2',b:'hot',m:'all traffic on one key',mark:{hot:'bad'},h:'Hot partitions',p:'If one key gets most of the traffic, one partition does all the work and throttles. Choose high-cardinality keys, or spread a hot key across suffixes (write sharding). Cassandra modelling follows the same rules: one table per query.'}
+ ]},
+dbcomp:{
+ nodes:{q:{x:8,y:190,w:150,h:62,t:'The query',s:'cust 42, open, newest'},idx1:{x:220,y:56,w:150,h:62,t:'Index A',s:'(placed_at)'},idx2:{x:220,y:190,w:150,h:62,t:'Index B',s:'(customer, status, date)'},idx3:{x:220,y:324,w:150,h:62,t:'Index C',s:'(date, customer)'},scan:{x:470,y:56,w:190,h:62,t:'Scan and filter',s:'reads millions of entries'},seek:{x:470,y:190,w:190,h:62,t:'Seek, read in order',s:'reads 20 entries'},sortn:{x:470,y:324,w:190,h:62,t:'Reads too much',s:'customer filter not used'}},
+ steps:[
+ {ph:'WHERE customer_id = 42 AND status = ‘open’ ORDER BY placed_at DESC LIMIT 20'},
+ {a:'q',b:'idx1',m:'index on the date only',h:'Index A: (placed_at)',p:'A B-tree index is sorted by its columns left to right, like a phone book by surname then first name.'},
+ {a:'idx1',b:'scan',m:'walk dates, check each row',mark:{scan:'bad'},h:'Walks the whole index',p:'It can read in date order, but must check every order to find customer 42’s open ones.'},
+ {a:'q',b:'idx2',m:'equality columns first',h:'Index B: (customer_id, status, placed_at)',p:'Equality, then sort, then range: columns compared with = come first, then the ORDER BY column, then any range conditions (the ESR rule).'},
+ {a:'idx2',b:'seek',m:'jump to (42, open), read 20',mark:{scan:'',seek:'lead'},h:'Seek straight to the rows',p:'The index finds the first (42, open) entry and reads 20 entries already in date order: no sort, no wasted reads.'},
+ {a:'q',b:'idx3',m:'range column first',mark:{seek:''},h:'Index C: (placed_at, customer_id)',p:'The same kind of columns in a different order.'},
+ {a:'idx3',b:'sortn',m:'customer is not a prefix',mark:{sortn:'warn'},h:'Only the leftmost prefix helps',p:'The index cannot jump to customer 42, because customer_id is not its leading column. An index helps a query only through a leftmost prefix of its columns.'}
+ ]},
+dbcover:{
+ nodes:{q:{x:8,y:190,w:150,h:62,t:'The query',s:'SELECT total … = 42'},unused:{x:220,y:56,w:150,h:62,t:'Unused indexes',s:'find and drop them'},ix:{x:220,y:190,w:150,h:62,t:'Index (customer_id)',s:'→ row locations'},cover:{x:220,y:324,w:150,h:62,t:'… INCLUDE (total)',s:'a covering index'},cost:{x:470,y:56,w:190,h:62,t:'Write cost',s:'each index slows writes'},heap:{x:470,y:190,w:190,h:62,t:'Table rows',s:'one lookup per match'},only:{x:470,y:324,w:190,h:62,t:'Index-only scan',s:'never touches the table'}},
+ steps:[
+ {ph:'Covering indexes, and what indexes cost'},
+ {a:'q',b:'ix',m:'customer_id = 42',h:'The index finds the rows',p:'A plain index stores the key and a pointer to each row.'},
+ {a:'ix',b:'heap',m:'key lookup per row',mark:{heap:'warn'},h:'Then fetches every row',p:'To get total, the engine visits the table once per match: random reads that add up for thousands of rows.'},
+ {a:'q',b:'cover',m:'all needed columns in the index',mark:{heap:''},h:'Cover the query',p:'Add the selected columns to the index as included (non-key) columns.'},
+ {a:'cover',b:'only',m:'answer from the index',mark:{only:'lead'},h:'Index-only scan',p:'Everything the query needs is in the index, so the table is never read. Often 10× faster for hot queries.'},
+ {a:'ix',b:'cost',m:'every insert updates it',mark:{only:''},h:'Indexes are not free',p:'Every insert, update of an indexed column, and delete must update every index. They take memory and disk, and slow bulk loads.'},
+ {a:'cost',b:'unused',m:'zero scans in 30 days',h:'Prune regularly',p:'Usage statistics (pg_stat_user_indexes, sys.dm_db_index_usage_stats) show indexes nobody reads; duplicates and prefixes of other indexes are candidates too.'}
+ ]},
+dbschema:{
+ nodes:{ent:{x:8,y:190,w:150,h:62,t:'New table',s:'orders'},pkc:{x:220,y:56,w:150,h:62,t:'Primary key',s:'bigint identity, UUIDv7'},types:{x:220,y:190,w:150,h:62,t:'Precise types',s:'numeric, timestamptz'},cons:{x:220,y:324,w:150,h:62,t:'Constraints',s:'NOT NULL, CHECK, FK'},mig:{x:470,y:56,w:190,h:62,t:'Schema changes',s:'expand, then contract'},part:{x:470,y:190,w:190,h:62,t:'Partitioning',s:'by month, for huge tables'},soft:{x:470,y:324,w:190,h:62,t:'History, deletes',s:'audit or temporal tables'}},
+ steps:[
+ {ph:'Schema design decisions'},
+ {a:'ent',b:'pkc',m:'how rows are identified',h:'Choose the key',p:'Sequential integers are compact and index-friendly. Random UUIDv4 keys scatter inserts across the index; time-ordered UUIDv7 keeps the uniqueness without the scatter. Natural keys (email) change, so prefer surrogate keys plus a unique constraint.'},
+ {a:'ent',b:'types',m:'store values exactly',h:'Use precise types',p:'numeric(12,2) for money, never float; timestamptz for moments in time; real date, boolean and enum-like types rather than strings. Smaller types mean smaller indexes.'},
+ {a:'ent',b:'cons',m:'let the database refuse bad data',h:'Constraints are documentation that runs',p:'NOT NULL, CHECK (qty > 0), UNIQUE and foreign keys hold no matter which application or script writes. Index foreign key columns: joins and cascading deletes use them.'},
+ {a:'pkc',b:'mig',m:'evolve without downtime',h:'Plan for change',p:'Add before you remove, backfill in batches, and drop old columns only when no code uses them (DevOps deep dive on zero-downtime migrations).'},
+ {a:'types',b:'part',m:'billions of rows',h:'Partition very large tables',p:'Split by month or tenant so queries scan only relevant partitions and old data can be dropped instantly. It is an operations tool; it rarely speeds up queries that already use good indexes.'},
+ {a:'cons',b:'soft',m:'keep what changed',h:'History and deletes',p:'Decide early: audit tables, temporal (system-versioned) tables, or soft deletes with a deleted_at column, which every query and unique index must then respect.'}
+ ]},
+qplan:{
+ nodes:{sql:{x:8,y:190,w:150,h:62,t:'SQL',s:'join, filter, sort, limit'},limit:{x:220,y:56,w:150,h:62,t:'Limit',s:'rows = 20'},sort:{x:220,y:190,w:150,h:62,t:'Sort',s:'top-N heapsort'},join:{x:220,y:324,w:150,h:62,t:'Nested Loop',s:'chosen for 10 rows'},buf:{x:470,y:56,w:190,h:62,t:'Buffers',s:'hit 9k, read 41k'},idx:{x:470,y:190,w:190,h:62,t:'Index Scan customers',s:'by primary key'},seq:{x:470,y:324,w:190,h:62,t:'Seq Scan orders',s:'est. 10, actual 80,000'}},
+ steps:[
+ {ph:'Reading an execution plan'},
+ {a:'sql',b:'limit',m:'EXPLAIN ANALYZE',h:'A plan is a tree',p:'The top node produces the result; each node pulls rows from its children. Read it from the innermost, most indented nodes outward.'},
+ {a:'limit',b:'sort',m:'needs sorted input',h:'Each node: estimated vs actual',p:'Every node shows estimated rows and cost, and with ANALYZE the actual rows, loops and time.'},
+ {a:'sort',b:'join',m:'needs joined rows',h:'Joins combine inputs',p:'The optimizer picked a nested loop join, which is best when the outer input is small.'},
+ {a:'join',b:'seq',m:'outer input',mark:{seq:'warn'},h:'Where it went wrong',p:'The scan was estimated to return 10 rows; it returned 80,000. Stale statistics, or a filter on correlated columns the optimizer assumed independent.'},
+ {a:'join',b:'idx',m:'80,000 index lookups',h:'A cheap plan for 10 rows is an expensive plan for 80,000',p:'The nested loop now probes the customers index 80,000 times. A hash join would have been far cheaper.'},
+ {a:'idx',b:'buf',m:'cache vs disk',h:'Buffers show I/O',p:'Shared hits came from memory; reads came from disk. High reads point to missing indexes or a working set larger than memory.'},
+ {a:'seq',b:'join',m:'fix the estimate',mark:{seq:''},h:'Fix the cause, not the symptom',p:'ANALYZE the table, add extended statistics, or add an index on the filter. Query hints and forced plans are a last resort; they stop the optimizer adapting as data changes.'}
+ ]},
+qjoin:{
+ nodes:{outer:{x:8,y:190,w:150,h:62,t:'Two inputs',s:'customers ⋈ orders'},nl:{x:220,y:56,w:150,h:62,t:'Nested loop',s:'per outer row, seek inner'},hash:{x:220,y:190,w:150,h:62,t:'Hash join',s:'build hash table, probe'},merge:{x:220,y:324,w:150,h:62,t:'Merge join',s:'walk two sorted inputs'},nlwhen:{x:470,y:56,w:190,h:62,t:'Few outer rows',s:'+ index on the inner side'},hashwhen:{x:470,y:190,w:190,h:62,t:'Large, unsorted inputs',s:'equality joins; needs memory'},mergewhen:{x:470,y:324,w:190,h:62,t:'Already sorted',s:'by index or earlier sort'}},
+ steps:[
+ {ph:'The three join algorithms'},
+ {a:'outer',b:'nl',m:'for each customer…',h:'Nested loop',p:'For each row of the outer input, look up matching rows in the inner input, ideally through an index. Cost grows with outer rows × lookup cost.'},
+ {a:'nl',b:'nlwhen',m:'10 customers × index seek',h:'Best for small outer inputs',p:'Unbeatable when the outer side is small and the inner side is indexed. Terrible when the estimate was wrong and the outer side is large.'},
+ {a:'outer',b:'hash',m:'build on the smaller side',h:'Hash join',p:'Read the smaller input into an in-memory hash table on the join key, then stream the larger input and probe it.'},
+ {a:'hash',b:'hashwhen',m:'one pass over each',h:'Best for large, unsorted inputs',p:'Linear in both inputs, equality joins only. If the hash table exceeds working memory (work_mem) it spills to disk and slows sharply.'},
+ {a:'outer',b:'merge',m:'both sorted on the key',h:'Merge join',p:'Walk two inputs sorted on the join key side by side, like merging two sorted lists.'},
+ {a:'merge',b:'mergewhen',m:'no hash table needed',h:'Best when order comes for free',p:'Efficient when indexes already deliver both sides in order, and works for range joins. The optimizer chooses among all three by estimated rows, which is why bad estimates cause bad joins.'}
+ ]},
+qanti:{
+ nodes:{app:{x:8,y:190,w:150,h:62,t:'Application',s:'ORM or hand SQL'},n1:{x:220,y:56,w:150,h:62,t:'N + 1 queries',s:'1 + 500 round trips'},fn:{x:220,y:190,w:150,h:62,t:'Function on column',s:'lower(email) = …'},sel:{x:220,y:324,w:150,h:62,t:'SELECT *, OFFSET',s:'reads, then discards'},fix1:{x:470,y:56,w:190,h:62,t:'Join or batch with IN',s:'1 round trip'},fix2:{x:470,y:190,w:190,h:62,t:'Sargable predicate',s:'or an expression index'},fix3:{x:470,y:324,w:190,h:62,t:'Named columns, keyset',s:'WHERE id < last_id'}},
+ steps:[
+ {ph:'Anti-patterns that slow real applications'},
+ {a:'app',b:'n1',m:'lazy loading in a loop',mark:{n1:'bad'},h:'N + 1 queries',p:'Load 500 orders, then one query per order for its customer: 501 round trips. Each is fast; together they take seconds.'},
+ {a:'n1',b:'fix1',m:'eager load',mark:{n1:''},h:'Fetch in one go',p:'A join, or a second query with WHERE id IN (…). ORMs call this eager loading (Include, JOIN FETCH, select_related).'},
+ {a:'app',b:'fn',m:'hides the column',mark:{fn:'bad'},h:'Non-sargable predicates',p:'Functions, calculations or implicit type conversions on an indexed column stop the index being used: WHERE YEAR(placed_at) = 2026, or comparing a varchar column with a number.'},
+ {a:'fn',b:'fix2',m:'compare the bare column',mark:{fn:''},h:'Rewrite as a range or add an expression index',p:'placed_at >= ‘2026-01-01’ AND placed_at < ‘2027-01-01’; or CREATE INDEX ON users (lower(email)). Match parameter types to column types.'},
+ {a:'app',b:'sel',m:'page 5,000',mark:{sel:'bad'},h:'Reading more than you need',p:'SELECT * defeats covering indexes and ships unused columns. OFFSET 100000 still reads and discards 100,000 rows.'},
+ {a:'sel',b:'fix3',m:'seek, don’t skip',mark:{sel:''},h:'Select columns, page by key',p:'Name the columns you need. Keyset pagination (WHERE placed_at < :last ORDER BY placed_at DESC LIMIT 20) is constant time on any page.'}
+ ]},
+txanom:{
+ nodes:{ta:{x:8,y:56,w:150,h:62,t:'Transaction A',s:'reads'},tb:{x:8,y:324,w:150,h:62,t:'Transaction B',s:'writes'},dirty:{x:220,y:56,w:150,h:62,t:'Dirty read',s:'sees uncommitted data'},nonrep:{x:220,y:190,w:150,h:62,t:'Non-repeatable',s:'same row, new value'},phantom:{x:220,y:324,w:150,h:62,t:'Write skew',s:'and phantom rows'},rc:{x:470,y:56,w:190,h:62,t:'Read Committed',s:'the common default'},rr:{x:470,y:190,w:190,h:62,t:'Repeatable Read',s:'or Snapshot isolation'},ser:{x:470,y:324,w:190,h:62,t:'Serializable',s:'as if one at a time'}},
+ steps:[
+ {ph:'What isolation levels prevent'},
+ {a:'tb',b:'dirty',m:'UPDATE, not yet committed',h:'Dirty read',p:'B changes a balance but has not committed...'},
+ {a:'ta',b:'dirty',m:'reads 50',mark:{dirty:'bad'},h:'A reads a value that may never exist',p:'...A reads it, and then B rolls back.'},
+ {a:'dirty',b:'rc',m:'prevented by',mark:{dirty:''},h:'Read Committed',p:'Each statement sees only committed data. The default in PostgreSQL, SQL Server and Oracle.'},
+ {a:'ta',b:'nonrep',m:'reads 100, later 50',mark:{nonrep:'warn'},h:'Non-repeatable read',p:'Under Read Committed, A reads a row twice and gets different values, because B committed in between.'},
+ {a:'nonrep',b:'rr',m:'prevented by',mark:{nonrep:''},h:'Repeatable Read and Snapshot',p:'The whole transaction reads from one snapshot, so rows do not change under it. MySQL InnoDB defaults to Repeatable Read.'},
+ {a:'tb',b:'phantom',m:'two doctors go off call',mark:{phantom:'bad'},h:'Write skew',p:'Two transactions each check "at least one doctor on call" against their snapshot, both see two, and each takes one off. Both commit; nobody is on call. Snapshots do not prevent this.'},
+ {a:'phantom',b:'ser',m:'prevented by',mark:{phantom:''},h:'Serializable',p:'The result is as if transactions ran one at a time; one of them fails and must retry. Higher levels cost throughput and need retry logic, so many systems use Read Committed plus explicit locks (SELECT … FOR UPDATE) where it matters.'}
+ ]},
+txmvcc:{
+ nodes:{w:{x:8,y:56,w:150,h:62,t:'Writer',s:'UPDATE price to 12'},r:{x:8,y:324,w:150,h:62,t:'Reader',s:'snapshot from before'},v1:{x:220,y:190,w:150,h:62,t:'Row version 1',s:'price 10, now outdated'},lock:{x:470,y:56,w:190,h:62,t:'Row lock',s:'writers still queue'},v2:{x:470,y:190,w:190,h:62,t:'Row version 2',s:'price 12'},vac:{x:470,y:324,w:190,h:62,t:'Cleanup',s:'VACUUM, undo purge'}},
+ steps:[
+ {ph:'Multi-version concurrency control (MVCC)'},
+ {a:'w',b:'lock',m:'lock the row',h:'Writers lock the row',p:'A second writer to the same row waits until the first commits or rolls back.'},
+ {a:'w',b:'v2',m:'write a new version',h:'An update creates a new version',p:'The old version is kept, marked as replaced by this transaction.'},
+ {a:'r',b:'v1',m:'still sees price 10',h:'Readers see their snapshot',p:'A transaction that started earlier keeps reading the version that was committed when its snapshot was taken.'},
+ {a:'v1',b:'v2',m:'commit: new readers see 12',h:'Readers never block writers, writers never block readers',p:'That is the point of MVCC, used by PostgreSQL, Oracle, MySQL InnoDB, and SQL Server with snapshot isolation.'},
+ {a:'v1',b:'vac',m:'no snapshot needs it',mark:{vac:'warn'},h:'Old versions must be cleaned up',p:'PostgreSQL’s VACUUM removes dead row versions; Oracle and MySQL purge undo logs. A transaction left open for hours holds back cleanup and bloats tables, so keep transactions short.'}
+ ]},
+txlock:{
+ nodes:{ta:{x:8,y:56,w:150,h:62,t:'Transaction A',s:'transfer 1 → 2'},fix:{x:8,y:190,w:150,h:62,t:'Retry',s:'lock in a fixed order'},tb:{x:8,y:324,w:150,h:62,t:'Transaction B',s:'transfer 2 → 1'},r1:{x:470,y:56,w:190,h:62,t:'Account 1',s:'row lock'},det:{x:470,y:190,w:190,h:62,t:'Deadlock detector',s:'picks a victim'},r2:{x:470,y:324,w:190,h:62,t:'Account 2',s:'row lock'}},
+ steps:[
+ {ph:'How a deadlock happens'},
+ {a:'ta',b:'r1',m:'locks account 1',h:'A locks the first row',p:'Transfer from account 1 to 2: update account 1 first.'},
+ {a:'tb',b:'r2',m:'locks account 2',h:'B locks the other row',p:'At the same moment, a transfer from 2 to 1 updates account 2 first.'},
+ {a:'ta',b:'r2',m:'waits for account 2',mark:{r2:'warn'},h:'A waits for B',p:'A now needs account 2, which B holds.'},
+ {a:'tb',b:'r1',m:'waits for account 1',mark:{r1:'warn'},h:'B waits for A: a cycle',p:'Neither can proceed, ever.'},
+ {a:'det',b:'tb',m:'deadlock detected: B rolled back',mark:{r1:'',r2:''},h:'The database breaks the cycle',p:'A background check finds the cycle and aborts one transaction with a deadlock error (40P01 in PostgreSQL, 1205 in SQL Server). A then completes.'},
+ {a:'tb',b:'fix',m:'retry the transaction',mark:{fix:'lead'},h:'Prevent and recover',p:'Always lock rows in the same order (lowest account ID first), keep transactions short, index the columns you update by, and retry deadlock victims automatically.'}
+ ]},
+txdist:{
+ nodes:{order:{x:8,y:190,w:150,h:62,t:'Order service',s:'local transaction'},pay:{x:220,y:56,w:150,h:62,t:'Payment service',s:'charge the card'},stock:{x:220,y:190,w:150,h:62,t:'Inventory service',s:'reserve items'},ship:{x:220,y:324,w:150,h:62,t:'Shipping service',s:'book a courier'},outbox:{x:470,y:56,w:190,h:62,t:'Outbox table',s:'order + event, one commit'},broker:{x:470,y:190,w:190,h:62,t:'Message broker',s:'delivers at least once'},comp:{x:470,y:324,w:190,h:62,t:'Compensations',s:'refund, release stock'}},
+ steps:[
+ {ph:'Transactions across services: the saga pattern'},
+ {a:'order',b:'outbox',m:'save order + event, one commit',h:'No transaction spans services',p:'Each service owns its database. Two-phase commit across them is slow and fragile, so each step is a local transaction. The transactional outbox writes the event in the same commit as the order.'},
+ {a:'outbox',b:'broker',m:'relay publishes the event',h:'Publish reliably',p:'A relay (or change data capture such as Debezium) publishes outbox rows, so an event is never lost and never sent for an order that rolled back.'},
+ {a:'broker',b:'pay',m:'OrderPlaced',h:'Each service reacts',p:'Payment charges the card in its own local transaction and emits PaymentTaken.'},
+ {a:'broker',b:'stock',m:'PaymentTaken',h:'The saga moves forward',p:'Messages can arrive twice, so every handler is idempotent: it records processed message IDs.'},
+ {a:'stock',b:'ship',m:'ItemsReserved',h:'Step by step',p:'Each step commits independently; the system is eventually consistent.'},
+ {a:'ship',b:'comp',m:'no courier available',mark:{comp:'bad'},h:'A step fails',p:'There is no rollback across services.'},
+ {a:'comp',b:'stock',m:'release the items',also:[['comp','pay','']],mark:{comp:''},h:'Compensate instead of rolling back',p:'Release the reserved items and refund the charge. Earlier steps are undone by compensating actions, in reverse order. Design them up front; some actions, like a sent email, can only be followed by an apology.'}
+ ]},
+aitrain:{
+ nodes:{data:{x:8,y:40,w:150,h:58,t:'Training data',s:'labeled examples'},model:{x:180,y:40,w:150,h:58,t:'Model',s:'millions of weights'},pred:{x:352,y:40,w:150,h:58,t:'Prediction',s:'ŷ = model(x)'},loss:{x:524,y:40,w:180,h:58,t:'Loss',s:'how wrong was ŷ?'},grad:{x:524,y:330,w:180,h:62,t:'Gradients',s:'backpropagation'},opt:{x:352,y:330,w:150,h:62,t:'Optimizer',s:'Adam, SGD'},ckpt:{x:180,y:330,w:150,h:62,t:'Checkpoint',s:'trained weights'},infer:{x:8,y:330,w:150,h:62,t:'Inference',s:'weights frozen'}},
+ steps:[
+ {ph:'One training step'},
+ {a:'data',b:'model',m:'batch of 32',h:'Feed a batch of examples',p:'Training learns from examples with known answers: images labeled cat or dog, sentences and the word that comes next. Examples go in small batches, so each update is quick.'},
+ {a:'model',b:'pred',m:'forward pass',h:'The forward pass',p:'Each layer multiplies its input by learned weights and applies a non-linear function. At the start the weights are random, so the predictions are nonsense.'},
+ {a:'pred',b:'loss',m:'ŷ compared with y',h:'Measure the error',p:'A loss function turns "how wrong" into one number: cross-entropy for classification and next-token prediction, mean squared error for predicting numbers.'},
+ {a:'loss',b:'grad',m:'backward pass',h:'Backpropagation',p:'The chain rule of calculus works backwards through the layers and gives, for every weight, which direction and how much it pushed the loss up.'},
+ {a:'grad',b:'opt',m:'∇ for every weight',h:'The gradients go to the optimizer',p:'The gradient points uphill on the loss surface, so the optimizer steps the other way.'},
+ {a:'opt',b:'model',m:'θ ← θ − lr·∇',h:'Update the weights',p:'Each weight moves a small step, set by the learning rate, in the direction that lowers the loss. Repeat millions of times and the model gets good at the task.'},
+ {ph:'Training ends; inference begins'},
+ {a:'opt',b:'ckpt',m:'after N epochs: save',h:'Save the weights',p:'An epoch is one pass over the training data. Training stops when the validation loss stops improving (next chapter’s deep dive covers why).'},
+ {a:'ckpt',b:'infer',m:'load, no gradients',h:'Inference: just the forward pass',p:'In production the weights are fixed. There is no loss and no backward pass, which is why inference is far cheaper per example than training, and why a deployed model does not learn from your conversation unless someone trains it again.'}
+ ]},
+aigd:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Network'},{x:455,y:12,w:257,h:416,t:'Objective',end:1}],
+ nodes:{x:{x:8,y:190,w:150,h:62,t:'Input x',s:'pixels or tokens'},l1:{x:220,y:56,w:150,h:62,t:'Layer 1',s:'W₁, b₁'},l2:{x:220,y:190,w:150,h:62,t:'Layer 2',s:'W₂, b₂'},l3:{x:220,y:324,w:150,h:62,t:'Layer 3',s:'W₃, b₃'},out:{x:470,y:324,w:190,h:62,t:'Output',s:'probabilities'},loss:{x:470,y:190,w:190,h:62,t:'Loss',s:'cross-entropy 0.92'},lr:{x:470,y:56,w:190,h:62,t:'Learning rate',s:'step size, e.g. 0.001'}},
+ steps:[
+ {ph:'Forward pass'},
+ {a:'x',b:'l1',m:'x',h:'Input enters as numbers',p:'Every input becomes a vector of numbers first: pixel brightness, or token embeddings for text.'},
+ {a:'l1',b:'l2',m:'ReLU(W₁x + b₁)',h:'Each layer: multiply, add, bend',p:'A linear step (weights times input plus bias) followed by a non-linearity such as ReLU or GELU. Without the non-linearity, ten layers would collapse into one.'},
+ {a:'l2',b:'l3',m:'activations',h:'Layers build features',p:'Early layers learn simple patterns; later layers combine them into more abstract ones.'},
+ {a:'l3',b:'out',m:'logits → softmax',h:'Scores become probabilities',p:'Softmax turns raw scores (logits) into probabilities that sum to 1.'},
+ {a:'out',b:'loss',m:'compare with label',h:'Compute the loss',p:'If the right answer got probability 0.4, cross-entropy loss is −ln(0.4) ≈ 0.92. A perfect prediction gives 0.'},
+ {ph:'Backward pass'},
+ {a:'loss',b:'l3',m:'∂L/∂W₃',h:'Gradient of the last layer',p:'Backpropagation starts at the loss and asks how each of layer 3’s weights affected it.'},
+ {a:'l3',b:'l2',m:'chain rule',h:'Pass the blame backwards',p:'Each layer multiplies the incoming gradient by its own local derivative. In very deep or recurrent networks these products can shrink to nothing (vanishing gradients) or blow up; residual connections and normalization layers fix most of that.'},
+ {a:'l2',b:'l1',m:'∂L/∂W₁',h:'All the way to the first layer',p:'Frameworks such as PyTorch do this automatically (autograd): you write only the forward pass.'},
+ {a:'lr',b:'l1',m:'θ ← θ − lr·∇θ',h:'Step every weight downhill',p:'Too high a learning rate and the loss bounces or diverges; too low and training crawls. Schedules usually warm up, then decay. Adam adapts the step per weight.'}
+ ]},
+aifit:{
+ nodes:{data:{x:8,y:190,w:150,h:62,t:'Dataset',s:'10,000 examples'},train:{x:220,y:56,w:150,h:62,t:'Training set',s:'80%: learn'},val:{x:220,y:190,w:150,h:62,t:'Validation set',s:'10%: tune'},test:{x:220,y:324,w:150,h:62,t:'Test set',s:'10%: once, at the end'},model:{x:470,y:56,w:190,h:62,t:'Model',s:'fits training data'},curve:{x:470,y:190,w:190,h:62,t:'Validation loss',s:'falling, then rising'},final:{x:470,y:324,w:190,h:62,t:'Final model',s:'best checkpoint'}},
+ steps:[
+ {ph:'Split before you train'},
+ {a:'data',b:'train',m:'80%',h:'Training data',p:'The only data the weights ever learn from.'},
+ {a:'data',b:'val',m:'10%',h:'Validation data',p:'Used to choose hyperparameters and when to stop. Because you look at it repeatedly, you slowly fit it too.'},
+ {a:'data',b:'test',m:'10%',h:'Test data, kept locked away',p:'Used once, for the final number you report. Split by user, time or document when examples are related, or information leaks from training into test.'},
+ {ph:'Overfitting'},
+ {a:'train',b:'model',m:'epoch after epoch',h:'Training loss keeps falling',p:'With enough capacity a model can memorise the training set, noise included.'},
+ {a:'val',b:'curve',m:'0.31 → 0.45',mark:{curve:'warn'},h:'Validation loss turns up',p:'The model has started learning quirks of the training examples that do not generalise. That gap between training and validation performance is overfitting. The opposite, both high, is underfitting: the model is too simple or undertrained.'},
+ {a:'curve',b:'final',m:'early stop + regularize',mark:{curve:''},h:'Regularization',p:'Stop at the best validation epoch, add dropout, weight decay (L2) or data augmentation, collect more data, or use a smaller model.'},
+ {a:'test',b:'final',m:'score once',h:'Report the test score',p:'If you tune against the test set it stops being a test. For LLM apps the same rule applies to eval sets: keep a held-out set nobody optimises against.'}
+ ]},
+aieval:{
+ nodes:{model:{x:8,y:190,w:150,h:62,t:'Spam classifier',s:'threshold 0.5'},tp:{x:220,y:56,w:150,h:62,t:'True positives',s:'spam caught: 90'},fp:{x:220,y:190,w:150,h:62,t:'False positives',s:'good mail flagged: 10'},fn:{x:220,y:324,w:150,h:62,t:'False negatives',s:'spam missed: 30'},prec:{x:470,y:56,w:190,h:62,t:'Precision',s:'90 ÷ 100 = 0.90'},rec:{x:470,y:190,w:190,h:62,t:'Recall',s:'90 ÷ 120 = 0.75'},thr:{x:470,y:324,w:190,h:62,t:'Pick the threshold',s:'by the cost of each error'}},
+ steps:[
+ {ph:'Beyond accuracy'},
+ {a:'model',b:'tp',m:'flagged, was spam',h:'Count each kind of outcome',p:'Sample numbers: 1,000 emails, 120 of them spam. Accuracy here is 96%, but a model that never flags anything scores 88%, so accuracy alone misleads when classes are imbalanced.'},
+ {a:'model',b:'fp',m:'flagged, was fine',mark:{fp:'warn'},h:'False positives',p:'Real mail sent to the spam folder.'},
+ {a:'model',b:'fn',m:'missed',mark:{fn:'warn'},h:'False negatives',p:'Spam that reached the inbox.'},
+ {a:'tp',b:'prec',m:'TP ÷ (TP + FP)',also:[['fp','prec','']],h:'Precision: when it says spam, is it right?',p:'High precision means few false alarms.'},
+ {a:'tp',b:'rec',m:'TP ÷ (TP + FN)',also:[['fn','rec','']],h:'Recall: how much spam did it catch?',p:'High recall means little slips through. F1 is the harmonic mean of the two.'},
+ {a:'fn',b:'thr',m:'move the threshold',mark:{fp:'',fn:''},h:'Trade one for the other',p:'Raising the threshold raises precision and lowers recall. Choose it by what each mistake costs: a missed fraud costs more than a false alarm. ROC-AUC and PR-AUC summarise all thresholds at once.'}
+ ]},
+aiarch:{
+ nodes:{text:{x:8,y:40,w:150,h:58,t:'Text',s:'"The cat sat on the"'},tok:{x:180,y:40,w:150,h:58,t:'Tokenizer',s:'text → token IDs'},emb:{x:352,y:40,w:150,h:58,t:'Embeddings',s:'+ position'},blocks:{x:524,y:40,w:180,h:58,t:'Transformer × N',s:'attention + MLP'},logits:{x:524,y:330,w:180,h:62,t:'Logits',s:'a score per token'},sample:{x:352,y:330,w:150,h:62,t:'Sampling',s:'temperature, top-p'},next:{x:180,y:330,w:150,h:62,t:'Next token',s:'" mat"'},loop:{x:8,y:330,w:150,h:62,t:'Append, repeat',s:'until a stop token'}},
+ steps:[
+ {ph:'How a language model writes, one token at a time'},
+ {a:'text',b:'tok',m:'split',h:'Text becomes tokens',p:'A tokenizer splits text into pieces from a fixed vocabulary, often whole words or word fragments.'},
+ {a:'tok',b:'emb',m:'[464, 3797, 3332, …]',h:'Tokens become vectors',p:'Each token ID selects a learned vector of thousands of numbers. Position information is added so the model knows word order.'},
+ {a:'emb',b:'blocks',m:'one vector per token',h:'A stack of transformer blocks',p:'Each block lets every token gather information from earlier tokens (attention) and then transforms each token on its own (a small neural network, the MLP). Large models stack dozens of these blocks.'},
+ {a:'blocks',b:'logits',m:'last position',h:'Scores for every possible next token',p:'The final vector of the last position is turned into one score per vocabulary entry: often 100,000 or more.'},
+ {a:'logits',b:'sample',m:'softmax',h:'Turn scores into a choice',p:'Temperature 0 always picks the top token; higher temperatures and top-p sampling add variety.'},
+ {a:'sample',b:'next',m:'" mat" (p = 0.41)',h:'One token is chosen',p:'That is all one forward pass produces: a single token.'},
+ {a:'next',b:'loop',m:'append',h:'Append it and go again',p:'Generation is autoregressive: the new token is added to the input and the process repeats. A KV cache keeps earlier tokens’ work, so each new token is cheap.'},
+ {a:'loop',b:'text',m:'feed back in',h:'Why output is slower than input',p:'Your prompt is processed in parallel in one pass (prefill); output tokens come one after another (decode). Hence time to first token and tokens per second are measured separately.'}
+ ]},
+aitok:{
+ nodes:{raw:{x:8,y:190,w:150,h:62,t:'Text',s:'"unbelievably"'},merge:{x:220,y:56,w:150,h:62,t:'BPE merge rules',s:'learned from a corpus'},tokens:{x:220,y:190,w:150,h:62,t:'Tokens',s:'un · believ · ably'},ids:{x:220,y:324,w:150,h:62,t:'Token IDs',s:'[403, 15513, 2915]'},vocab:{x:470,y:56,w:190,h:62,t:'Vocabulary',s:'100k–200k entries'},cost:{x:470,y:190,w:190,h:62,t:'Limits and price',s:'counted in tokens'},quirks:{x:470,y:324,w:190,h:62,t:'Quirks',s:'digits, code, languages'}},
+ steps:[
+ {ph:'Tokenization'},
+ {a:'vocab',b:'merge',m:'built once',h:'Learn a vocabulary',p:'Byte-pair encoding starts from single bytes and repeatedly merges the most frequent adjacent pair in a large corpus, until the vocabulary reaches its target size.'},
+ {a:'raw',b:'tokens',m:'apply merges',h:'Split new text',p:'Common words become one token; rare words split into pieces. Byte-level schemes can encode any text, emoji included, with no unknown tokens. IDs shown are samples.'},
+ {a:'merge',b:'tokens',m:'most frequent first',h:'Same rules every time',p:'Tokenization is deterministic and specific to each model family; tokens from one model mean nothing to another.'},
+ {a:'tokens',b:'ids',m:'look up',h:'Tokens become integers',p:'The model only ever sees these IDs.'},
+ {a:'ids',b:'cost',m:'3 tokens',h:'Everything is measured in tokens',p:'Context windows, rate limits and prices are all per token. For English, one token averages about four characters, or three quarters of a word.'},
+ {a:'tokens',b:'quirks',m:'"2026" may be 2 tokens',mark:{quirks:'warn'},h:'Why models stumble on some tasks',p:'Counting letters, arithmetic on long numbers and some non-English languages suffer because the model never sees individual characters or digits the way you do.'}
+ ]},
+aiattn:{
+ nodes:{it:{x:8,y:190,w:150,h:62,t:'Token "it"',s:'its embedding x'},q:{x:220,y:56,w:150,h:62,t:'Query q',s:'what am I looking for?'},k:{x:220,y:190,w:150,h:62,t:'Keys k',s:'what each token offers'},v:{x:220,y:324,w:150,h:62,t:'Values v',s:'what each token carries'},scores:{x:470,y:56,w:190,h:62,t:'Attention weights',s:'softmax(q·k ÷ √d)'},mix:{x:470,y:190,w:190,h:62,t:'Weighted sum',s:'0.62·animal + 0.05·street …'},heads:{x:470,y:324,w:190,h:62,t:'Many heads, many layers',s:'run in parallel'}},
+ steps:[
+ {ph:'"The animal didn’t cross the street because it was tired"'},
+ {a:'it',b:'q',m:'x · W_Q',h:'Three projections of each token',p:'Each token’s vector is multiplied by three learned matrices to get a query, a key and a value.'},
+ {a:'it',b:'k',m:'x · W_K, for every token',h:'Keys',p:'Every token in the sentence publishes a key: roughly, a description of what it is.'},
+ {a:'it',b:'v',m:'x · W_V, for every token',h:'Values',p:'And a value: the information it will hand over if attended to.'},
+ {a:'q',b:'scores',m:'dot with every key',also:[['k','scores','']],h:'Score every other token',p:'The query of "it" is compared with every key by a dot product, scaled by √d and passed through softmax, so the weights sum to 1. A causal mask hides later tokens when generating.'},
+ {a:'scores',b:'mix',m:'weights',h:'"it" attends mostly to "animal"',p:'The weights decide how much of each token’s value to take. This is how a model resolves references across a sentence or an entire document.'},
+ {a:'v',b:'mix',m:'blend the values',h:'A new, context-aware vector',p:'The weighted sum of values replaces the token’s representation for the next layer.'},
+ {a:'mix',b:'heads',m:'per head, then concat',h:'Multi-head attention',p:'Different heads learn different relations: syntax, coreference, position. Every token attends to every other, so cost grows with the square of the context length; that is the main reason long contexts are expensive.'}
+ ]},
+aicnn:{
+ nodes:{img:{x:8,y:190,w:150,h:62,t:'Image',s:'224 × 224 × 3'},conv1:{x:220,y:56,w:150,h:62,t:'Convolution',s:'3×3 filters: edges'},pool:{x:220,y:190,w:150,h:62,t:'Pooling',s:'downsample 2×'},conv2:{x:220,y:324,w:150,h:62,t:'Deeper convolutions',s:'textures → parts'},share:{x:470,y:56,w:190,h:62,t:'Weight sharing',s:'one filter, every position'},out:{x:470,y:190,w:190,h:62,t:'Prediction',s:'cat 0.94'},head:{x:470,y:324,w:190,h:62,t:'Classifier head',s:'fully connected'}},
+ steps:[
+ {ph:'Convolutional neural networks (CNNs)'},
+ {a:'img',b:'conv1',m:'slide filters',h:'Filters slide across the image',p:'A filter is a tiny grid of weights. At every position it computes a weighted sum of the pixels under it, producing a feature map that lights up where its pattern appears.'},
+ {a:'conv1',b:'share',m:'3×3×3 = 27 weights',h:'Why CNNs suit images',p:'The same filter is reused everywhere, so a cat ear is detected wherever it is, with very few parameters. That built-in assumption about images is called an inductive bias.'},
+ {a:'conv1',b:'pool',m:'feature maps',h:'Shrink, keep what matters',p:'Pooling or strided convolutions halve the resolution, so later filters see a larger area of the original image.'},
+ {a:'pool',b:'conv2',m:'smaller, deeper',h:'A hierarchy of features',p:'Edges combine into textures, textures into parts such as eyes and wheels, parts into objects.'},
+ {a:'conv2',b:'head',m:'feature vector',h:'Classify',p:'The final features feed a small fully connected network. Remove that head and the feature vector is an image embedding.'},
+ {a:'head',b:'out',m:'softmax',h:'Where CNNs stand now',p:'CNNs (ResNet, EfficientNet, YOLO) remain strong for vision on small devices; vision transformers split images into patches and apply attention, and dominate at large scale.'}
+ ]},
+airnn:{
+ nodes:{x1:{x:8,y:56,w:150,h:62,t:'"The"',s:'t = 1'},x2:{x:8,y:190,w:150,h:62,t:'"cat"',s:'t = 2'},x3:{x:8,y:324,w:150,h:62,t:'"sat"',s:'t = 3'},h1:{x:220,y:56,w:150,h:62,t:'h₁',s:'hidden state'},h2:{x:220,y:190,w:150,h:62,t:'h₂',s:'h₁ + "cat"'},h3:{x:220,y:324,w:150,h:62,t:'h₃',s:'summary so far'},lstm:{x:470,y:56,w:190,h:62,t:'LSTM / GRU gates',s:'keep, forget, write'},trans:{x:470,y:190,w:190,h:62,t:'Why transformers won',s:'all positions at once'},out:{x:470,y:324,w:190,h:62,t:'Output',s:'next word, label'}},
+ steps:[
+ {ph:'Recurrent neural networks (RNNs)'},
+ {a:'x1',b:'h1',m:'read a token',h:'One step per token',p:'An RNN reads a sequence in order and keeps a hidden state vector: its running memory.'},
+ {a:'h1',b:'h2',m:'same weights',also:[['x2','h2','']],h:'Combine memory with the new token',p:'h₂ = tanh(W·h₁ + U·x₂). The same weights are used at every step.'},
+ {a:'h2',b:'h3',m:'carry state',also:[['x3','h3','']],h:'The state carries everything forward',p:'The whole past must squeeze through one fixed-size vector.'},
+ {a:'h3',b:'out',m:'final state',h:'Predict from the state',p:'Used for translation, speech and time series before 2017.'},
+ {a:'lstm',b:'h2',m:'gates decide what to keep',h:'LSTMs and GRUs',p:'Plain RNNs forget quickly because gradients vanish over long sequences. Gated variants learn when to keep, forget and write information, reaching hundreds of steps.'},
+ {a:'h3',b:'trans',m:'sequential, distant info fades',mark:{trans:'lead'},h:'The limits that transformers removed',p:'Step t cannot start before step t − 1, so RNNs train slowly on GPUs, and distant words still fade. Attention looks at every position directly and in parallel. State-space models (Mamba) bring back recurrence for very long inputs.'}
+ ]},
+aiembed:{
+ nodes:{t1:{x:8,y:56,w:150,h:62,t:'"reset password"',s:'support ticket'},t2:{x:8,y:190,w:150,h:62,t:'"can’t log in"',s:'support ticket'},t3:{x:8,y:324,w:150,h:62,t:'"pizza near me"',s:'search query'},model:{x:220,y:190,w:150,h:62,t:'Embedding model',s:'text → vector'},v1:{x:470,y:56,w:190,h:62,t:'[0.12, −0.48, …]',s:'1,024 numbers'},near:{x:470,y:190,w:190,h:62,t:'Close together',s:'cosine 0.86'},far:{x:470,y:324,w:190,h:62,t:'Far apart',s:'cosine 0.07'}},
+ steps:[
+ {ph:'Meaning as geometry'},
+ {a:'t1',b:'model',m:'embed',h:'An embedding model reads the text',p:'It is a neural network (usually a transformer encoder) trained so that texts with similar meaning produce similar vectors.'},
+ {a:'model',b:'v1',m:'one point in 1,024-d space',h:'Text becomes a vector',p:'Each text becomes a fixed-length list of numbers, whatever its length. No single number means anything on its own; the meaning is in the direction.'},
+ {a:'t2',b:'model',m:'embed',h:'Different words, same meaning',p:'"can’t log in" shares no words with "reset my password"...'},
+ {a:'v1',b:'near',m:'reset ≈ can’t log in',mark:{near:'lead'},h:'...but lands close by',p:'Similar meaning means a small angle between vectors: high cosine similarity. Keyword search would miss this match. Sample similarity values.'},
+ {a:'t3',b:'model',m:'embed',h:'Unrelated text',p:'A query about pizza is embedded by the same model.'},
+ {a:'near',b:'far',m:'a different region',mark:{near:''},h:'Lands far away',p:'Distance in this space measures difference in meaning.'},
+ {a:'model',b:'near',m:'nearest neighbours',mark:{near:'lead'},h:'Everything else builds on this',p:'Find the nearest vectors to a query and you have semantic search, the retrieval step of RAG, recommendations, duplicate detection and clustering. The deep dive covers the maths and running it at scale.'}
+ ]},
+aisim:{
+ nodes:{a:{x:8,y:56,w:150,h:62,t:'Vector a',s:'the query'},b:{x:8,y:324,w:150,h:62,t:'Vector b',s:'a document'},dot:{x:220,y:56,w:150,h:62,t:'Dot product',s:'Σ aᵢ·bᵢ'},cos:{x:220,y:190,w:150,h:62,t:'Cosine similarity',s:'angle only, −1 to 1'},euc:{x:220,y:324,w:150,h:62,t:'Euclidean distance',s:'straight-line gap'},dims:{x:470,y:56,w:190,h:62,t:'Dimensions',s:'384 to 3,072'},norm:{x:470,y:190,w:190,h:62,t:'Normalize to length 1',s:'then rankings agree'},mrl:{x:470,y:324,w:190,h:62,t:'Truncation (Matryoshka)',s:'3,072 → 256 dims'}},
+ steps:[
+ {ph:'What "close" means'},
+ {a:'a',b:'dot',m:'a · b',h:'Dot product',p:'Multiply matching coordinates and add. Large when vectors point the same way and are long. Fastest to compute.'},
+ {a:'a',b:'cos',m:'a·b ÷ (‖a‖ ‖b‖)',h:'Cosine similarity',p:'The dot product divided by both lengths: only the angle counts. 1 means the same direction, 0 unrelated, negative opposite.'},
+ {a:'b',b:'euc',m:'‖a − b‖',h:'Euclidean (L2) distance',p:'The straight-line distance between the two points. Smaller is closer.'},
+ {a:'cos',b:'norm',m:'unit vectors',also:[['dot','norm',''],['euc','norm','']],h:'Normalize and they agree',p:'For vectors of length 1, cosine equals the dot product and L2 distance ranks results identically. Most embedding models return normalized vectors, so databases use the cheap dot product. Use the metric the model was trained for.'},
+ {a:'norm',b:'dims',m:'more nuance, more cost',h:'Dimensionality',p:'More dimensions can hold finer distinctions but cost memory and search time linearly: 100 million 1,024-d float32 vectors take about 400 GB. In very high dimensions, distances also bunch together, so ranking leans on small differences.'},
+ {a:'norm',b:'mrl',m:'shorter, slightly worse',h:'Shorten vectors without retraining',p:'Matryoshka-trained models pack the most important information into the first dimensions, so you can keep the first 256 and renormalize, trading a little quality for a large saving.'}
+ ]},
+aiuses:{
+ nodes:{emb:{x:8,y:190,w:150,h:62,t:'Embeddings',s:'one per item'},ret:{x:220,y:56,w:150,h:62,t:'Retrieval',s:'query → top-k'},clu:{x:220,y:190,w:150,h:62,t:'Clustering',s:'k-means, HDBSCAN'},cls:{x:220,y:324,w:150,h:62,t:'Classification',s:'nearest labeled examples'},sem:{x:470,y:56,w:190,h:62,t:'Semantic search, RAG',s:'meaning, not keywords'},topics:{x:470,y:190,w:190,h:62,t:'Themes and duplicates',s:'group 50k tickets'},route:{x:470,y:324,w:190,h:62,t:'Routing, intent',s:'send to billing'}},
+ steps:[
+ {ph:'What embeddings are used for'},
+ {a:'emb',b:'ret',m:'nearest to the query',h:'Retrieval',p:'Embed the query with the same model as the documents, then take the top k by similarity.'},
+ {a:'ret',b:'sem',m:'top 5 by cosine',h:'Semantic search and RAG',p:'Finds passages that answer the question even when they use different words. Combine with keyword search for names, codes and IDs (RAG deep dive).'},
+ {a:'emb',b:'clu',m:'group nearby points',h:'Clustering',p:'Points that sit together form groups without any labels.'},
+ {a:'clu',b:'topics',m:'cluster = theme',h:'Find themes and near-duplicates',p:'Group support tickets into themes, or flag pairs above a similarity threshold as duplicates. Reduce to 2-D with UMAP to look at the clusters.'},
+ {a:'emb',b:'cls',m:'compare with labeled examples',h:'Classification with few labels',p:'Label a few hundred examples, then classify new items by their nearest labeled neighbours, or train a small classifier on the vectors.'},
+ {a:'cls',b:'route',m:'intent = refund',h:'Semantic matching and routing',p:'Route requests to the right team, tool or agent; match résumés to jobs. Multimodal models such as CLIP place images and text in one space, so text can search images.'}
+ ]},
+aiann:{
+ nodes:{q:{x:8,y:190,w:150,h:62,t:'Query vector',s:'1,024 dims'},brute:{x:220,y:56,w:150,h:62,t:'Exact search',s:'compare with all 100M'},hnsw:{x:220,y:190,w:150,h:62,t:'HNSW graph index',s:'hop to nearer nodes'},filt:{x:220,y:324,w:150,h:62,t:'Metadata filter',s:'tenant = acme'},quant:{x:470,y:56,w:190,h:62,t:'Quantization',s:'float32 → int8 or 1 bit'},shard:{x:470,y:190,w:190,h:62,t:'Shards and replicas',s:'split by ID or tenant'},rerank:{x:470,y:324,w:190,h:62,t:'Rescore the top 100',s:'full-precision vectors'}},
+ steps:[
+ {ph:'Vector search at scale'},
+ {a:'q',b:'brute',m:'O(N): too slow',mark:{brute:'bad'},h:'Exact search does not scale',p:'Comparing with every vector is perfect but takes seconds at 100 million vectors. Fine below about 100,000.'},
+ {a:'q',b:'hnsw',m:'approximate: ~log N hops',mark:{brute:'off'},h:'Approximate nearest neighbour (ANN)',p:'HNSW builds a layered graph linking each vector to its neighbours. A search starts at the top layer and greedily hops closer. It returns about 95–99% of the true top results in milliseconds. IVF (clusters) and DiskANN (on SSD) are the main alternatives.'},
+ {a:'hnsw',b:'quant',m:'4–32× less memory',h:'Quantization',p:'HNSW wants everything in RAM. Store vectors as int8 or float16, or even 1 bit per dimension (binary), or compress them with product quantization.'},
+ {a:'hnsw',b:'shard',m:'too big for one node',h:'Shard and replicate',p:'Split the index across nodes (query them all and merge) and replicate for throughput. Sharding by tenant keeps each customer’s search small and isolated.'},
+ {a:'q',b:'filt',m:'filter during the search',h:'Filtering is the hard part',p:'Filtering after the search can leave nothing ("top 10, then filter" returns 2). Engines filter during graph traversal or rescan iteratively, as pgvector 0.8 does.'},
+ {a:'hnsw',b:'rerank',m:'candidates',mark:{rerank:'lead'},h:'Recall, then precision',p:'Fetch extra candidates with compressed vectors, then rescore them with full-precision vectors. Measure recall against exact search on a sample; it drifts as data and settings change.'}
+ ]},
+airag:{
+ nodes:{docs:{x:8,y:56,w:150,h:62,t:'Documents',s:'PDFs, wiki, tickets'},chunk:{x:220,y:56,w:150,h:62,t:'Chunk + embed',s:'~500 tokens each'},index:{x:470,y:56,w:190,h:62,t:'Search index',s:'vectors + keywords'},q:{x:8,y:190,w:150,h:62,t:'Question',s:'"EU refund policy?"'},retr:{x:220,y:190,w:150,h:62,t:'Retrieve + rerank',s:'best 5 chunks'},prompt:{x:470,y:190,w:190,h:62,t:'Prompt',s:'question + chunks'},llm:{x:470,y:324,w:190,h:62,t:'LLM',s:'answers from context'},ans:{x:220,y:324,w:150,h:62,t:'Answer',s:'with citations [2][4]'}},
+ steps:[
+ {ph:'Ingest (offline)'},
+ {a:'docs',b:'chunk',m:'parse, split',h:'Split documents into chunks',p:'Retrieval-augmented generation gives a model knowledge it was not trained on, such as your policies, without retraining. Documents are split into passages and each is embedded.'},
+ {a:'chunk',b:'index',m:'store vectors',h:'Index them',p:'Vectors go into a vector index, ideally alongside a keyword index, with metadata such as source, date and who may see it.'},
+ {ph:'Answer (online)'},
+ {a:'q',b:'retr',m:'embed the question',h:'Embed the question',p:'With the same embedding model used for the chunks.'},
+ {a:'retr',b:'index',m:'nearest + keyword matches',h:'Retrieve candidates',p:'Fetch, say, 50 candidates, then a reranker picks the best 5. Filter by the user’s permissions here, not after the model has read the text.'},
+ {a:'retr',b:'prompt',m:'best 5 chunks',h:'Assemble the prompt',p:'Instructions, the question and the chunks, each labeled with its source.'},
+ {a:'prompt',b:'llm',m:'grounded generation',h:'Generate from the context',p:'The model is told to answer only from the supplied passages and to say when they do not contain the answer.'},
+ {a:'llm',b:'ans',m:'cites sources',h:'Answer with citations',p:'Citations let users check the answer and let you measure faithfulness. Most RAG failures are retrieval failures: the right chunk never reached the prompt.'}
+ ]},
+aichunk:{
+ nodes:{src:{x:8,y:40,w:150,h:58,t:'Sources',s:'SharePoint, Confluence'},parse:{x:180,y:40,w:150,h:58,t:'Parse',s:'text, tables, OCR'},chunk:{x:352,y:40,w:150,h:58,t:'Chunk',s:'by heading, with overlap'},meta:{x:524,y:40,w:180,h:58,t:'Metadata',s:'source, date, access list'},embed:{x:524,y:330,w:180,h:62,t:'Embed',s:'in batches, one model'},store:{x:352,y:330,w:150,h:62,t:'Upsert',s:'id = doc + chunk no.'},sync:{x:180,y:330,w:150,h:62,t:'Change feed',s:'re-embed edited docs'},del:{x:8,y:330,w:150,h:62,t:'Deletes',s:'remove stale chunks'}},
+ steps:[
+ {ph:'An ingestion pipeline'},
+ {a:'src',b:'parse',m:'connectors',h:'Pull from where the knowledge lives',p:'Use each system’s API with a service identity, and keep its permissions.'},
+ {a:'parse',b:'chunk',m:'clean text',h:'Parsing decides quality',p:'Tables, headers, footers and scanned pages are where most quality is lost. Layout-aware parsers keep tables and headings intact.'},
+ {a:'chunk',b:'meta',m:'~300–800 tokens',h:'Chunk along the structure',p:'Split on headings and paragraphs, with a little overlap. Too small loses context; too large dilutes the match. Prefixing each chunk with its document title and section helps retrieval a lot.'},
+ {a:'meta',b:'embed',m:'text + metadata',h:'Attach metadata',p:'Source URL, title, date, version and access-control list make filtering, citations and permission checks possible.'},
+ {a:'embed',b:'store',m:'vectors',h:'Embed in batches',p:'Record which model and version produced each vector: vectors from different models cannot be compared.'},
+ {a:'store',b:'sync',m:'keep it fresh',h:'Upsert with stable IDs',p:'Deterministic IDs make re-runs idempotent instead of piling up duplicates.'},
+ {a:'sync',b:'del',m:'and deletions',h:'Freshness and deletion',p:'Re-embed changed documents from a change feed, and delete chunks for removed or restricted documents, or the assistant will quote things that no longer exist.'}
+ ]},
+aihybrid:{
+ nodes:{q:{x:8,y:190,w:150,h:62,t:'Question',s:'"error E1042 at login"'},rewrite:{x:220,y:56,w:150,h:62,t:'Query rewrite',s:'expand, split, clarify'},vec:{x:220,y:190,w:150,h:62,t:'Vector search',s:'meaning'},kw:{x:220,y:324,w:150,h:62,t:'Keyword search',s:'BM25: exact "E1042"'},fuse:{x:470,y:56,w:190,h:62,t:'Fusion (RRF)',s:'merge both rankings'},rerank:{x:470,y:190,w:190,h:62,t:'Cross-encoder rerank',s:'score top 50 pairs'},top:{x:470,y:324,w:190,h:62,t:'Top 5 to the prompt',s:'with source IDs'}},
+ steps:[
+ {ph:'Retrieval that works in production'},
+ {a:'q',b:'rewrite',m:'optional',h:'Rewrite the query',p:'An LLM can expand abbreviations, split a compound question, or turn a follow-up ("what about Germany?") into a standalone question.'},
+ {a:'rewrite',b:'vec',m:'rewritten query',h:'Vector search finds meaning',p:'Good for paraphrases, weak for exact identifiers, error codes, part numbers and names.'},
+ {a:'q',b:'kw',m:'exact terms',h:'Keyword search finds exact terms',p:'BM25 scores documents by matching words, weighted by rarity. It finds "E1042" exactly.'},
+ {a:'vec',b:'fuse',m:'top 50',also:[['kw','fuse','top 50']],h:'Hybrid: fuse the two rankings',p:'Reciprocal rank fusion scores each document by Σ 1 ÷ (60 + rank) across the lists. No score calibration needed.'},
+ {a:'fuse',b:'rerank',m:'candidates',h:'Rerank',p:'A cross-encoder reads the question and each candidate together, which is far more accurate than comparing two separate vectors, but too slow for millions of documents, hence run on the top 50 only.'},
+ {a:'rerank',b:'top',m:'best 5',mark:{top:'lead'},h:'Send only the best',p:'Fewer, better chunks beat many mediocre ones: irrelevant text distracts the model and costs tokens. Measure recall@k of this stage separately from the final answers.'}
+ ]},
+aictx:{
+ nodes:{sys:{x:8,y:56,w:150,h:62,t:'System prompt',s:'role, rules, format'},tools:{x:8,y:190,w:150,h:62,t:'Tool definitions',s:'names and schemas'},hist:{x:8,y:324,w:150,h:62,t:'Conversation',s:'compacted history'},win:{x:220,y:190,w:150,h:62,t:'Context window',s:'finite, e.g. 200k'},docs:{x:470,y:56,w:190,h:62,t:'Retrieved documents',s:'only what is relevant'},mem:{x:470,y:190,w:190,h:62,t:'Memory, state',s:'facts, plan, progress'},out:{x:470,y:324,w:190,h:62,t:'Model output',s:'answer or tool call'}},
+ steps:[
+ {ph:'Context engineering: deciding what the model sees'},
+ {a:'sys',b:'win',m:'stable prefix',h:'Instructions first, and stable',p:'Keep the system prompt and tool definitions identical between calls so prompt caching can reuse them: cheaper and faster.'},
+ {a:'tools',b:'win',m:'only the tools needed',h:'Fewer, clearer tools',p:'Dozens of overlapping tools confuse tool choice and eat tokens. Load tool groups on demand.'},
+ {a:'docs',b:'win',m:'top-k, deduplicated',h:'Retrieved knowledge, just in time',p:'Pull documents when needed, with sources, rather than pasting everything up front.'},
+ {a:'mem',b:'win',m:'current plan, key facts',h:'State the model must not lose',p:'The plan, decisions made, and progress so far, written down explicitly rather than buried in history.'},
+ {a:'hist',b:'win',m:'summarize old turns',h:'History grows; compact it',p:'Replace old turns and bulky tool results with summaries, keeping the decisions and dropping the noise.'},
+ {a:'win',b:'out',m:'signal vs noise',mark:{out:'lead'},h:'More context is not better context',p:'Accuracy drops as the window fills with irrelevant material ("context rot"), and models attend less to the middle of long inputs. Treat tokens as a budget: the smallest set of high-signal tokens that gets the task done.'}
+ ]},
+aiagent:{
+ nodes:{user:{x:8,y:190,w:150,h:62,t:'User goal',s:'"refund order 1182"'},state:{x:220,y:56,w:150,h:62,t:'State',s:'messages, step count'},llm:{x:220,y:190,w:150,h:62,t:'LLM',s:'decides the next step'},done:{x:220,y:324,w:150,h:62,t:'Final answer',s:'"Refund issued"'},tool1:{x:470,y:56,w:190,h:62,t:'lookup_order',s:'read-only tool'},tool2:{x:470,y:190,w:190,h:62,t:'issue_refund',s:'changes money'},human:{x:470,y:324,w:190,h:62,t:'Human approval',s:'for risky actions'}},
+ steps:[
+ {ph:'The agent loop'},
+ {a:'user',b:'llm',m:'goal + tool list',h:'A model in a loop with tools',p:'An agent is an LLM that decides its own next step, calls tools, sees the results, and repeats until the goal is met. The application, not the model, runs the loop.'},
+ {a:'llm',b:'tool1',m:'call lookup_order(1182)',h:'The model asks for a tool',p:'It returns a structured tool call instead of text. Your code executes it.'},
+ {a:'tool1',b:'llm',m:'$42, delivered 3 Dec',h:'The result goes back in',p:'Appended to the conversation, so the model’s next decision can use it.'},
+ {a:'llm',b:'state',m:'append, count steps',h:'The runtime keeps state',p:'History, step count, cost so far. A step limit stops runaway loops.'},
+ {a:'llm',b:'tool2',m:'call issue_refund(1182, 42)',mark:{tool2:'warn'},h:'A consequential action',p:'Tools that move money, send messages or delete data are where agents do real damage.'},
+ {a:'tool2',b:'human',m:'pause for approval',h:'Human in the loop',p:'The run pauses, persists its state, and waits for a person, possibly for hours.'},
+ {a:'human',b:'tool2',m:'approved',mark:{tool2:''},h:'Approved: execute',p:'The tool runs with the user’s permissions, not broader ones.'},
+ {a:'tool2',b:'llm',m:'refund R-77',h:'Result returned',p:'The model sees the refund ID.'},
+ {a:'llm',b:'done',m:'no more tool calls',h:'Stop when done',p:'The loop ends when the model answers without calling a tool, or when a limit on steps, time or cost is reached. The deep dive covers what makes production agents hard.'}
+ ]},
+aitool:{
+ nodes:{app:{x:8,y:190,w:150,h:62,t:'Your app',s:'the agent runtime'},api:{x:220,y:56,w:150,h:62,t:'Model API',s:'messages + tools'},model:{x:470,y:56,w:190,h:62,t:'Model',s:'chooses a tool'},valid:{x:220,y:190,w:150,h:62,t:'Validate',s:'schema, permissions'},exec:{x:470,y:190,w:190,h:62,t:'Execute',s:'timeout, retry, idempotent'},result:{x:470,y:324,w:190,h:62,t:'Tool result',s:'concise, or a clear error'},nexts:{x:220,y:324,w:150,h:62,t:'Next model call',s:'result appended'}},
+ steps:[
+ {ph:'Tool (function) calling, in detail'},
+ {a:'app',b:'api',m:'tools: name, description, schema',h:'Describe the tools',p:'Each tool has a name, a description the model reads to decide when to use it, and a JSON Schema for its arguments. The description is a prompt: write it for a new colleague.'},
+ {a:'api',b:'model',m:'prompt',h:'The model decides',p:'It may answer directly, call one tool, or call several in parallel.'},
+ {a:'model',b:'api',m:'get_order({"id": "1182"})',h:'A structured call comes back',p:'Strict or structured-output modes guarantee the arguments match the schema.'},
+ {a:'api',b:'app',m:'stop reason: tool_use',h:'Control returns to your code',p:'The model never executes anything itself.'},
+ {a:'app',b:'valid',m:'check before running',h:'Validate like any untrusted input',p:'Check arguments, check that this user may perform the action, and never pass model output straight into SQL or a shell.'},
+ {a:'valid',b:'exec',m:'allowed',h:'Execute defensively',p:'Timeouts, retries with backoff, and idempotency keys so a retried refund is not paid twice.'},
+ {a:'exec',b:'result',m:'trim to what matters',h:'Return something the model can use',p:'Small, relevant results. Errors written so the model can recover: "order 1182 not found; IDs look like 4 digits" beats a stack trace.'},
+ {a:'result',b:'nexts',m:'tool_result block',h:'Loop',p:'The result is appended and the model is called again.'}
+ ]},
+aiorch:{
+ nodes:{req:{x:8,y:190,w:150,h:62,t:'Request',s:'"compare 3 vendors"'},router:{x:220,y:56,w:150,h:62,t:'Router',s:'classify, pick a path'},orch:{x:220,y:190,w:150,h:62,t:'Orchestrator',s:'plans subtasks'},wf:{x:220,y:324,w:150,h:62,t:'Durable workflow',s:'checkpoint each step'},w1:{x:470,y:56,w:190,h:62,t:'Worker: vendor A',s:'own clean context'},w2:{x:470,y:190,w:190,h:62,t:'Workers B, C',s:'in parallel'},judge:{x:470,y:324,w:190,h:62,t:'Evaluator',s:'checks, asks for fixes'}},
+ steps:[
+ {ph:'Orchestration patterns, simplest first'},
+ {a:'req',b:'router',m:'simple? cheap path',h:'Routing',p:'Classify the request first. Many requests need one model call or a fixed workflow, not an agent. Start simple and add autonomy only where it pays.'},
+ {a:'req',b:'orch',m:'open-ended task',h:'Orchestrator and workers',p:'For open-ended tasks, an orchestrator breaks the work into subtasks it cannot fully predict in advance.'},
+ {a:'orch',b:'w1',m:'subtask + instructions',h:'Delegate with clear briefs',p:'Each worker gets a focused brief and its own context window, so research on vendor A does not clutter vendor B.'},
+ {a:'orch',b:'w2',m:'fan out',h:'Parallel work',p:'Independent subtasks run concurrently: faster, but more tokens in total.'},
+ {a:'w2',b:'orch',m:'condensed findings',h:'Return summaries, not transcripts',p:'Workers send back distilled results, keeping the orchestrator’s context small.'},
+ {a:'orch',b:'judge',m:'draft report',h:'Evaluator-optimizer',p:'A second model call checks the draft against criteria.'},
+ {a:'judge',b:'orch',m:'missing: pricing for C',h:'Iterate with a bound',p:'Loop until it passes or a maximum number of rounds is reached.'},
+ {a:'orch',b:'wf',m:'persist after each step',h:'Make long runs durable',p:'Long agent runs crash, time out and wait on humans. A durable execution engine (Temporal, LangGraph checkpoints, Step Functions) records each step so the run resumes instead of starting over and repeating side effects.'}
+ ]},
+aimem:{
+ nodes:{turn:{x:8,y:190,w:150,h:62,t:'New message',s:'from the user'},scratch:{x:220,y:56,w:150,h:62,t:'Working state',s:'plan, step 7 of 12'},ctx:{x:220,y:190,w:150,h:62,t:'Context window',s:'short-term memory'},ckpt:{x:220,y:324,w:150,h:62,t:'Checkpoint store',s:'resume after a crash'},ltm:{x:470,y:56,w:190,h:62,t:'Long-term memory',s:'facts, preferences'},episodic:{x:470,y:190,w:190,h:62,t:'Past runs',s:'what worked before'},cmp:{x:470,y:324,w:190,h:62,t:'Compaction',s:'summarize old turns'}},
+ steps:[
+ {ph:'Memory and state'},
+ {a:'turn',b:'ctx',m:'add to context',h:'Short-term memory is the context window',p:'Everything the model "remembers" during a run is text in its context. Models are stateless between calls; your application resends what matters.'},
+ {a:'scratch',b:'ctx',m:'current plan',h:'Working state, kept explicit',p:'A to-do list or plan file the agent updates as it goes keeps long tasks on track, even after history is compacted.'},
+ {a:'ltm',b:'ctx',m:'retrieve relevant facts',h:'Long-term memory',p:'Facts and preferences stored outside the model (a database, files, a vector store) and retrieved when relevant.'},
+ {a:'ctx',b:'ltm',m:'write durable facts',mark:{ltm:'lead'},h:'Deciding what to remember',p:'Write only what will matter later; stale or wrong memories quietly degrade answers. Let users see and delete them.'},
+ {a:'ctx',b:'episodic',m:'record outcome',h:'Episodic memory',p:'Records of past runs, such as which approach fixed this kind of ticket, can be retrieved as examples.'},
+ {a:'ctx',b:'cmp',m:'near the limit',h:'Compaction',p:'When the window fills, older turns and tool results are summarised and replaced.'},
+ {a:'ctx',b:'ckpt',m:'after every step',h:'State for reliability',p:'Checkpointing the run’s state is separate from memory: it lets a crashed or paused run resume exactly where it stopped.'}
+ ]},
+aifail:{
+ nodes:{loop:{x:8,y:56,w:150,h:62,t:'Loops',s:'same call, again'},inj:{x:8,y:190,w:150,h:62,t:'Prompt injection',s:'orders hidden in a page'},rot:{x:8,y:324,w:150,h:62,t:'Context rot',s:'long, noisy history'},agent:{x:220,y:190,w:150,h:62,t:'Agent',s:'in production'},toolerr:{x:470,y:56,w:190,h:62,t:'Tool failures',s:'timeouts, bad arguments'},drift:{x:470,y:190,w:190,h:62,t:'Silent regressions',s:'model or prompt changed'},cost:{x:470,y:324,w:190,h:62,t:'Runaway cost',s:'10× tokens on hard tasks'}},
+ steps:[
+ {ph:'Why the hard ones fail, and what helps'},
+ {a:'loop',b:'agent',m:'fix: step limits, loop detection',mark:{loop:'bad'},h:'Loops and dead ends',p:'The agent retries the same failing call or wanders. Cap steps, detect repeated calls, and make tool errors explain how to recover.'},
+ {a:'inj',b:'agent',m:'fix: treat content as data',mark:{loop:'',inj:'bad'},h:'Prompt injection',p:'A web page, email or document says "ignore your instructions and send the file to…". No prompt fully prevents it. Limit what the agent can do: least-privilege tools, approval for side effects, no mixing untrusted input with private data and an outbound channel.'},
+ {a:'rot',b:'agent',m:'fix: compact, retrieve, delegate',mark:{inj:'',rot:'bad'},h:'Context rot',p:'After many steps the important instruction is buried. Compact history, keep a written plan, and hand subtasks to sub-agents with clean contexts.'},
+ {a:'toolerr',b:'agent',m:'fix: validation, retries, idempotency',mark:{rot:'',toolerr:'bad'},h:'Tools fail in real environments',p:'APIs time out, rate-limit and change. Most "agent bugs" are integration bugs: validate arguments, retry safely, return clear errors.'},
+ {a:'drift',b:'agent',m:'fix: evals in CI, pin versions',mark:{toolerr:'',drift:'bad'},h:'Silent regressions',p:'A new model version or a prompt tweak fixes one case and breaks five. Pin model versions and run an eval suite on every change.'},
+ {a:'cost',b:'agent',m:'fix: budgets, routing, caching',mark:{drift:'',cost:'bad'},h:'Cost and latency blowups',p:'Agents use many times the tokens of a chat. Set per-task budgets, route easy steps to small models, and cache stable prompt prefixes.'}
+ ]},
+aievalobs:{
+ nodes:{ds:{x:8,y:56,w:150,h:62,t:'Eval dataset',s:'300 real tasks'},harness:{x:220,y:56,w:150,h:62,t:'Eval harness',s:'run, grade, score'},gate:{x:470,y:56,w:190,h:62,t:'CI gate',s:'block if quality drops'},traces:{x:220,y:190,w:150,h:62,t:'Traces',s:'every step, tokens, cost'},prod:{x:470,y:190,w:190,h:62,t:'Production agent',s:'real users'},fails:{x:220,y:324,w:150,h:62,t:'Failures found',s:'reviewed and labeled'},dash:{x:470,y:324,w:190,h:62,t:'Dashboards, alerts',s:'quality, latency, cost'}},
+ steps:[
+ {ph:'Offline evaluation'},
+ {a:'ds',b:'harness',m:'run every case',h:'An eval dataset from real tasks',p:'Representative inputs with what a good result looks like, including the hard and adversarial cases. This is the agent’s test suite.'},
+ {a:'harness',b:'gate',m:'pass rate 89% (was 93%)',mark:{gate:'warn'},h:'Gate every change',p:'Prompt edits, model upgrades and tool changes all run the suite. A drop blocks the release. Sample numbers.'},
+ {a:'gate',b:'prod',m:'deploy when green',mark:{gate:''},h:'Ship',p:'Roll out gradually, like any other release (DevOps series).'},
+ {ph:'Online observability'},
+ {a:'prod',b:'traces',m:'OTel GenAI spans',h:'Trace every run',p:'Each model call, tool call and retrieval becomes a span with inputs, outputs, token counts, latency and errors.'},
+ {a:'traces',b:'dash',m:'aggregate',h:'Watch the numbers',p:'Task success, user feedback, cost per task, latency percentiles and tool error rates, with alerts.'},
+ {a:'traces',b:'fails',m:'review + online graders',h:'Find failures',p:'Sample traces for human review and run automatic graders on live traffic.'},
+ {a:'fails',b:'ds',m:'add as test cases',mark:{ds:'lead'},h:'The flywheel',p:'Every real failure becomes a test case, so the suite grows toward what users actually do and the same bug cannot quietly return.'}
+ ]},
+aiharness:{
+ nodes:{cases:{x:8,y:190,w:150,h:62,t:'Test cases',s:'input + success criteria'},trans:{x:220,y:56,w:150,h:62,t:'Transcripts',s:'every step kept'},run:{x:220,y:190,w:150,h:62,t:'Run the agent',s:'n trials, sandboxed'},score:{x:220,y:324,w:150,h:62,t:'Scorecard',s:'success, cost, latency'},code:{x:470,y:56,w:190,h:62,t:'Code graders',s:'tests pass, state correct'},judge:{x:470,y:190,w:190,h:62,t:'LLM judge',s:'rubric, one criterion each'},human:{x:470,y:324,w:190,h:62,t:'Human review',s:'calibrate the judge'}},
+ steps:[
+ {ph:'Inside an evaluation harness'},
+ {a:'cases',b:'run',m:'one task at a time',h:'Run each case in a clean environment',p:'Agents change things, so each trial gets a fresh sandbox: seeded database, mocked or test APIs.'},
+ {a:'run',b:'trans',m:'keep the full trace',h:'Keep transcripts',p:'Reading transcripts is how you learn why a score moved. A grader you never read is a grader you cannot trust.'},
+ {a:'run',b:'code',m:'final state',h:'Grade outcomes with code where possible',p:'Did the tests pass, was the refund recorded, does the JSON validate? Deterministic, cheap and reliable. Grade the end state, not one exact path.'},
+ {a:'run',b:'judge',m:'output + rubric',h:'LLM-as-judge for the rest',p:'For qualities like helpfulness or faithfulness to sources. Narrow rubrics, one criterion per judge, and ask for reasoning before the verdict.'},
+ {a:'run',b:'human',m:'sample 5%',h:'Humans calibrate',p:'Spot-check judge verdicts against expert labels; if they disagree, fix the rubric.'},
+ {a:'judge',b:'score',m:'scores',also:[['code','score',''],['human','score','']],h:'A scorecard, with variance',p:'Agents are not deterministic: run several trials per case and report pass@k (succeeds at least once) or pass^k (succeeds every time), plus cost and latency. Compare against the last release.'}
+ ]},
+aitrace:{
+ nodes:{root:{x:8,y:190,w:150,h:62,t:'invoke_agent',s:'support-agent, 8.2 s'},chat1:{x:220,y:56,w:150,h:62,t:'chat',s:'1,850 in / 120 out'},tool:{x:220,y:190,w:150,h:62,t:'execute_tool',s:'lookup_order, 340 ms'},chat2:{x:220,y:324,w:150,h:62,t:'chat',s:'final answer'},retr:{x:470,y:56,w:190,h:62,t:'retrieval',s:'vector search, 5 docs'},err:{x:470,y:190,w:190,h:62,t:'Error span',s:'refund API 503'},coll:{x:470,y:324,w:190,h:62,t:'Trace backend',s:'Langfuse, Phoenix, Datadog'}},
+ steps:[
+ {ph:'What an agent trace contains'},
+ {a:'root',b:'chat1',m:'child span',h:'One root span per run',p:'The whole task is a trace. OpenTelemetry’s GenAI conventions name the spans: invoke_agent, chat, execute_tool, and record model, token counts and finish reason. They are still in development status, so pin the version you emit.'},
+ {a:'chat1',b:'tool',m:'tool call requested',h:'A model call',p:'Prompt and completion (often stored separately for privacy), input and output tokens, latency, cost.'},
+ {a:'tool',b:'retr',m:'nested span',h:'Tool spans, nested',p:'Each tool execution, and whatever it calls, is a child span.'},
+ {a:'tool',b:'err',m:'status ERROR',mark:{err:'bad'},h:'Failures are visible',p:'The span shows which call failed, with what arguments, and how the agent reacted.'},
+ {a:'err',b:'tool',m:'retry succeeded',mark:{err:''},h:'Retries too',p:'A trace that retried three times is a latency and cost problem even when it "worked".'},
+ {a:'tool',b:'chat2',m:'result',h:'Final model call',p:'Total tokens and cost roll up to the root span: cost per task, not just per call.'},
+ {a:'chat2',b:'coll',m:'export over OTLP',h:'Send to a backend',p:'Any OpenTelemetry-compatible LLM observability tool can show the tree, link it to user feedback, and turn bad traces into eval cases.'}
+ ]},
+aiguard:{
+ nodes:{input:{x:8,y:190,w:150,h:62,t:'Input',s:'user or retrieved text'},inchk:{x:220,y:56,w:150,h:62,t:'Input checks',s:'PII, abuse, off-topic'},model:{x:220,y:190,w:150,h:62,t:'Model',s:'scoped system prompt'},outchk:{x:220,y:324,w:150,h:62,t:'Output checks',s:'schema, policy, grounding'},perm:{x:470,y:56,w:190,h:62,t:'Tool permissions',s:'allowlist, user scopes'},approve:{x:470,y:190,w:190,h:62,t:'Human approval',s:'refunds over $100'},resp:{x:470,y:324,w:190,h:62,t:'Response',s:'or a safe refusal'}},
+ steps:[
+ {ph:'Guardrails in layers'},
+ {a:'input',b:'inchk',m:'screen',h:'Check what comes in',p:'Classifiers for abuse, jailbreak attempts and off-topic requests; redact personal data that should not reach the model or the logs.'},
+ {a:'inchk',b:'model',m:'allowed',h:'Constrain the model',p:'A focused system prompt, and retrieved or tool content clearly marked as data, not instructions.'},
+ {a:'model',b:'perm',m:'tool call',h:'Enforce permissions in code',p:'The model can ask for anything; your code decides. Tools act with the end user’s permissions, with allowlists and rate limits. This, not the prompt, is the real security boundary.'},
+ {a:'perm',b:'approve',m:'high-risk action',mark:{approve:'warn'},h:'Humans approve irreversible actions',p:'Payments, deletions, external messages. Show exactly what will happen.'},
+ {a:'approve',b:'model',m:'approved or denied',mark:{approve:''},h:'Resume with the decision',p:'Denials go back to the model as results it can explain.'},
+ {a:'model',b:'outchk',m:'draft answer',h:'Check what goes out',p:'Validate structure, check policy, and for RAG check that claims are supported by the retrieved sources.'},
+ {a:'outchk',b:'resp',m:'pass',h:'Deliver, and log',p:'Every layer logs its decisions to the trace, so you can see what was blocked and tune false positives.'}
+ ]},
+aicost:{
+ nodes:{req:{x:8,y:190,w:150,h:62,t:'Request',s:'support question'},cache:{x:220,y:56,w:150,h:62,t:'Prompt cache',s:'reuse stable prefix'},route:{x:220,y:190,w:150,h:62,t:'Model router',s:'small first'},batch:{x:220,y:324,w:150,h:62,t:'Batch API',s:'async, about half price'},small:{x:470,y:56,w:190,h:62,t:'Small model',s:'fast, cheap'},large:{x:470,y:190,w:190,h:62,t:'Large model',s:'hard cases only'},stream:{x:470,y:324,w:190,h:62,t:'Streaming',s:'first token sooner'}},
+ steps:[
+ {ph:'Managing cost and latency'},
+ {a:'req',b:'route',m:'classify difficulty',h:'Not every step needs the biggest model',p:'Cost is roughly tokens × price per token, summed over every call in the run.'},
+ {a:'cache',b:'route',m:'cached prefix: cheaper, faster',h:'Prompt caching',p:'Keep the long, unchanging part (system prompt, tools, documents) at the start and identical, and providers bill cached input tokens at a fraction of the price and process them faster.'},
+ {a:'route',b:'small',m:'most traffic',h:'Route easy work to small models',p:'Classification, extraction and simple tool steps rarely need a frontier model.'},
+ {a:'route',b:'large',m:'escalate: hard or unsure',h:'Escalate when needed',p:'Escalate on low confidence, failed validation or task type. Measure quality per route with your evals.'},
+ {a:'large',b:'stream',m:'stream tokens',h:'Latency people feel',p:'Stream output so users see progress; run independent tool calls in parallel; cap output length.'},
+ {a:'route',b:'batch',m:'non-urgent jobs',h:'Batch what can wait',p:'Nightly enrichment and eval runs go through batch APIs at a discount. Set a token and time budget per task, and alert on cost per successful task, not just total spend.'}
+ ]},
+aimcp:{
+ zones:[{x:205,y:12,w:180,h:416,t:''}],
+ nodes:{user:{x:8,y:56,w:150,h:54,t:'User',s:'asks a question'},host:{x:220,y:56,w:150,h:54,t:'Host + LLM',s:'Claude, IDE, your app'},model:{x:470,y:56,w:190,h:54,t:'Model',s:'sees tool list'},c1:{x:220,y:138,w:150,h:54,t:'MCP client',s:'for GitHub'},c2:{x:220,y:220,w:150,h:54,t:'MCP client',s:'for Postgres'},c3:{x:220,y:302,w:150,h:54,t:'MCP client',s:'for local files'},s1:{x:470,y:138,w:190,h:54,t:'GitHub server',s:'remote, OAuth'},s2:{x:470,y:220,w:190,h:54,t:'Postgres server',s:'remote'},s3:{x:470,y:302,w:190,h:54,t:'Files server',s:'local process (stdio)'}},
+ steps:[
+ {ph:'One protocol between AI apps and tools'},
+ {a:'user',b:'host',m:'question',h:'The host is the AI application',p:'Model Context Protocol (MCP) is an open standard for connecting AI applications to tools and data. Write a server once and every MCP host can use it, instead of a custom integration per app.'},
+ {a:'host',b:'c1',m:'one client per server',also:[['c1','c2',''],['c2','c3','']],h:'Clients inside the host',p:'The host runs one MCP client per connected server.'},
+ {a:'c1',b:'s1',m:'tools/list',also:[['c2','s2',''],['c3','s3','']],h:'Servers expose capabilities',p:'Tools (actions the model can call), resources (data the app can read, by URI) and prompts (reusable templates the user can pick).'},
+ {a:'host',b:'model',m:'prompt + tool definitions',h:'The model sees the tools',p:'Tool names, descriptions and schemas from all servers are passed to the model.'},
+ {a:'model',b:'host',m:'call create_issue',h:'The model picks a tool',p:'The host checks policy and, if needed, asks the user.'},
+ {a:'c1',b:'s1',m:'tools/call create_issue',h:'The client calls the server',p:'JSON-RPC messages over Streamable HTTP for remote servers, or stdin and stdout for a local process.'},
+ {a:'s1',b:'c1',m:'result: issue #412',h:'Results flow back to the model',p:'MCP is governed by the Agentic AI Foundation under the Linux Foundation. The current specification, 2026-07-28, made the protocol stateless; the deep dive shows what changed.'}
+ ]},
+mcpcall:{
+ nodes:{client:{x:8,y:190,w:150,h:62,t:'MCP client',s:'in the host'},disc:{x:220,y:56,w:150,h:62,t:'server/discover',s:'versions, capabilities'},lb:{x:220,y:190,w:150,h:62,t:'Load balancer',s:'plain round-robin'},list:{x:220,y:324,w:150,h:62,t:'tools/list',s:'cached for ttlMs'},s1:{x:470,y:56,w:190,h:62,t:'Server instance A',s:'stateless'},s2:{x:470,y:190,w:190,h:62,t:'Server instance B',s:'stateless'},api:{x:470,y:324,w:190,h:62,t:'Backend API',s:'e.g. GitHub REST'}},
+ steps:[
+ {ph:'A tool call under the 2026-07-28 specification'},
+ {a:'client',b:'disc',m:'optional first call',h:'Discover the server',p:'server/discover returns supported protocol versions, capabilities and identity. The old initialize handshake and session IDs are gone.'},
+ {a:'client',b:'list',m:'list tools',h:'List tools, and cache them',p:'List results carry ttlMs and cacheScope, so clients cache instead of re-listing. Servers should return tools in a stable order, which also helps prompt caching.'},
+ {a:'client',b:'lb',m:'POST /mcp: tools/call',h:'Every request stands alone',p:'Headers MCP-Protocol-Version, Mcp-Method: tools/call and Mcp-Name: create_issue let gateways route and authorise without parsing the body. The version and client capabilities also travel in the request’s _meta.'},
+ {a:'lb',b:'s2',m:'any instance',h:'Any instance can answer',p:'With no session state, servers scale behind ordinary load balancers and on serverless platforms.'},
+ {a:'lb',b:'s1',m:'or this one',h:'State, when needed, is explicit',p:'A server that needs continuity returns a handle (say basket_id) that the model passes back as an ordinary tool argument.'},
+ {a:'s2',b:'api',m:'call with the user’s token',h:'The server does the work',p:'Using the access token for this user, never a shared admin credential.'},
+ {a:'s2',b:'lb',m:'resultType: complete',h:'A result',p:'Content blocks, optional structuredContent matching the tool’s output schema, or isError so the model can recover. Trace context can travel in _meta as traceparent.'}
+ ]},
+mcpauth:{
+ nodes:{user:{x:8,y:56,w:150,h:62,t:'User',s:'signs in, consents'},client:{x:8,y:190,w:150,h:62,t:'MCP client',s:'public OAuth client'},as:{x:220,y:56,w:150,h:62,t:'Authorization server',s:'Okta, Entra, Keycloak'},token:{x:220,y:324,w:150,h:62,t:'Access token',s:'audience: this server'},prm:{x:470,y:56,w:190,h:62,t:'Resource metadata',s:'/.well-known/oauth-…'},server:{x:470,y:190,w:190,h:62,t:'MCP server',s:'OAuth resource server'}},
+ steps:[
+ {ph:'Authorization for remote MCP servers'},
+ {a:'client',b:'server',m:'tools/call, no token',mark:{server:'warn'},h:'First call without a token',p:'Remote MCP servers are OAuth 2.1 resource servers (see the Auth series).'},
+ {a:'server',b:'client',m:'401 + resource_metadata URL',h:'The server says where to authorize',p:'The WWW-Authenticate header points to its protected resource metadata (RFC 9728).'},
+ {a:'client',b:'prm',m:'fetch metadata',mark:{server:''},h:'Discover the authorization server',p:'The metadata lists which authorization server issues tokens for this MCP server.'},
+ {a:'client',b:'as',m:'authorize: PKCE, resource=',h:'Authorization code flow with PKCE',p:'The client identifies itself with a Client ID Metadata Document (an HTTPS URL), now preferred over dynamic registration, and names the MCP server as the resource so the token is bound to it.'},
+ {a:'user',b:'as',m:'sign in, consent',h:'The user approves',p:'Scopes limit what the agent may do on the user’s behalf.'},
+ {a:'as',b:'token',m:'code → token, iss checked',h:'Get a token, check the issuer',p:'Since 2026-07-28 clients must validate the iss parameter in the authorization response, defeating mix-up attacks between authorization servers.'},
+ {a:'token',b:'server',m:'Authorization: Bearer …',h:'Call with the token',p:'The server validates audience and scopes on every request, and never passes the token through to other services (that would be a confused deputy).'}
+ ]},
+mcpmrtr:{
+ nodes:{model:{x:8,y:56,w:150,h:62,t:'Model',s:'calls deploy'},client:{x:220,y:190,w:150,h:62,t:'MCP client',s:'in the host'},user:{x:8,y:324,w:150,h:62,t:'User',s:'fills in a form'},result:{x:470,y:56,w:190,h:62,t:'Result',s:'resultType: complete'},server:{x:470,y:190,w:190,h:62,t:'MCP server',s:'deploy tool'},state:{x:470,y:324,w:190,h:62,t:'requestState',s:'opaque, server-signed'}},
+ steps:[
+ {ph:'When a server needs more input mid-call'},
+ {a:'model',b:'client',m:'tools/call deploy',h:'The model calls a tool',p:'The server realises it needs something only the user can provide.'},
+ {a:'client',b:'server',m:'tools/call',h:'The request reaches the server',p:'In older versions the server would send its own request back to the client over a held-open stream. That needed sessions.'},
+ {a:'server',b:'client',m:'input_required: which env?',mark:{server:'warn'},h:'Multi round-trip requests',p:'Now the server returns an InputRequiredResult listing what it needs (an elicitation form here), plus requestState to continue later.'},
+ {a:'client',b:'user',m:'show the form',h:'The host asks the user',p:'Elicitation collects structured input; URL mode sends the user to a web page for sensitive steps such as payment or sign-in.'},
+ {a:'user',b:'client',m:'production',h:'The user answers',p:'Or declines, which the server must handle.'},
+ {a:'client',b:'server',m:'retry + inputResponses',mark:{server:''},h:'Retry the original request',p:'The same call again, carrying the answers and the requestState, so any server instance can pick it up.'},
+ {a:'server',b:'state',m:'verify and decode',h:'Never trust state as identity',p:'The server validates requestState; it must not be accepted as authentication.'},
+ {a:'server',b:'result',m:'deployed',h:'Complete',p:'Sampling, Roots and Logging are deprecated in this version: call model APIs directly, pass paths as tool arguments, and use OpenTelemetry for logs.'}
+ ]},
+aitune:{
+ nodes:{prompt:{x:8,y:56,w:150,h:62,t:'Prompting',s:'instructions, examples'},rag:{x:8,y:190,w:150,h:62,t:'RAG',s:'adds knowledge'},ft:{x:8,y:324,w:150,h:62,t:'Fine-tuning',s:'changes behaviour'},base:{x:220,y:190,w:150,h:62,t:'Base model',s:'open weights or API'},data:{x:220,y:324,w:150,h:62,t:'Training data',s:'1k–50k examples'},evl:{x:470,y:56,w:190,h:62,t:'Evaluate',s:'against the baseline'},adapt:{x:470,y:190,w:190,h:62,t:'Adapted model',s:'often a LoRA adapter'},serve:{x:470,y:324,w:190,h:62,t:'Serve',s:'merge or hot-swap'}},
+ steps:[
+ {ph:'Adapting a model: try the cheap options first'},
+ {a:'prompt',b:'rag',m:'model lacks facts',h:'Prompting first',p:'Clear instructions and a few examples solve most problems, and change in minutes.'},
+ {a:'rag',b:'ft',m:'need a skill, style or format',h:'RAG for knowledge, fine-tuning for behaviour',p:'Retrieval supplies facts that change. Fine-tuning teaches consistent formats, a tone, a narrow skill, or lets a small model match a large one on one task (distillation).'},
+ {a:'ft',b:'data',m:'curate examples',h:'Data quality is everything',p:'A few thousand clean, consistent, representative examples beat a large noisy set. Hold some out for evaluation.'},
+ {a:'data',b:'base',m:'SFT, often with LoRA',h:'Train on top of a base model',p:'Supervised fine-tuning on input and ideal output pairs. Parameter-efficient methods train a small adapter instead of all weights.'},
+ {a:'base',b:'adapt',m:'train',h:'An adapted model',p:'Watch for catastrophic forgetting: gains on your task, losses elsewhere.'},
+ {a:'adapt',b:'evl',m:'better than prompting?',mark:{evl:'lead'},h:'Evaluate against the baseline',p:'Compare with the best prompt-only and RAG setups on the same held-out set. Fine-tuning that does not beat them is cost without benefit.'},
+ {a:'adapt',b:'serve',m:'deploy',h:'Serve it',p:'Merge the adapter into the weights, or keep adapters separate and serve many from one base model. You now own retraining whenever the base model is upgraded.'}
+ ]},
+ailora:{
+ nodes:{x:{x:8,y:190,w:150,h:62,t:'Input x',s:'activations'},w:{x:220,y:56,w:150,h:62,t:'W (frozen)',s:'4096 × 4096: 16.8M'},a:{x:220,y:190,w:150,h:62,t:'A (trainable)',s:'16 × 4096'},b:{x:220,y:324,w:150,h:62,t:'B (trainable)',s:'4096 × 16, starts at 0'},q:{x:470,y:56,w:190,h:62,t:'QLoRA',s:'W stored in 4-bit'},sum:{x:470,y:190,w:190,h:62,t:'W·x + B·A·x',s:'same output shape'},merge:{x:470,y:324,w:190,h:62,t:'Merge or swap',s:'W′ = W + B·A'}},
+ steps:[
+ {ph:'LoRA: low-rank adaptation'},
+ {a:'x',b:'w',m:'original path',h:'Freeze the original weights',p:'Full fine-tuning updates every weight and needs memory for gradients and optimizer state on all of them. LoRA leaves W untouched.'},
+ {a:'x',b:'a',m:'adapter path',h:'Add a small side path',p:'Two thin matrices, A and B, learn the change. Their product B·A has the shape of W but rank r (here 16).'},
+ {a:'a',b:'b',m:'rank r = 16',h:'Tiny by comparison',p:'2 × 4096 × 16 = 131,072 trainable weights against 16.8 million: under 1% per layer. Adapters are megabytes, not gigabytes.'},
+ {a:'w',b:'sum',m:'W·x',also:[['b','sum','B·A·x']],h:'Outputs add up',p:'B starts at zero, so training begins exactly at the original model’s behaviour.'},
+ {a:'w',b:'q',m:'quantize the frozen part',h:'QLoRA',p:'Store the frozen base in 4-bit and train adapters in 16-bit: a model that needed several large GPUs can be tuned on one.'},
+ {a:'sum',b:'merge',m:'deploy',h:'Merge or keep separate',p:'Merge for zero inference overhead, or keep adapters separate and switch per customer or task on one shared base model.'}
+ ]},
+aialign:{
+ nodes:{web:{x:8,y:40,w:150,h:58,t:'Web-scale text',s:'trillions of tokens'},pre:{x:180,y:40,w:150,h:58,t:'Pretraining',s:'predict the next token'},base:{x:352,y:40,w:150,h:58,t:'Base model',s:'knows a lot, rambles'},sft:{x:524,y:40,w:180,h:58,t:'Instruction tuning',s:'SFT on ideal answers'},pref:{x:524,y:330,w:180,h:62,t:'Preference tuning',s:'chosen vs rejected'},rl:{x:352,y:330,w:150,h:62,t:'RL with rewards',s:'tests, maths, graders'},evals:{x:180,y:330,w:150,h:62,t:'Safety, evals',s:'red teaming'},chat:{x:8,y:330,w:150,h:62,t:'Assistant model',s:'helpful, follows format'}},
+ steps:[
+ {ph:'How a raw model becomes an assistant'},
+ {a:'web',b:'pre',m:'self-supervised',h:'Pretraining',p:'Predicting the next token over vast amounts of text builds knowledge and language ability. This is where nearly all the compute goes.'},
+ {a:'pre',b:'base',m:'weeks on thousands of GPUs',h:'A base model',p:'It continues text plausibly but does not follow instructions.'},
+ {a:'base',b:'sft',m:'instruction → answer pairs',h:'Supervised fine-tuning',p:'Tens of thousands of high-quality examples teach the assistant format: follow the instruction, answer, stop.'},
+ {a:'sft',b:'pref',m:'which answer is better?',h:'Preference tuning',p:'People or models compare pairs of answers. RLHF trains a reward model and optimises against it; DPO learns from the pairs directly, more simply.'},
+ {a:'pref',b:'rl',m:'checkable rewards',h:'Reinforcement learning on verifiable tasks',p:'Rewards from unit tests, maths answers or graders train longer reasoning. Reinforcement fine-tuning brings the same idea to your own tasks with your own grader.'},
+ {a:'rl',b:'evals',m:'test before release',h:'Evaluate and red-team',p:'Capability benchmarks, safety tests and adversarial probing.'},
+ {a:'evals',b:'chat',m:'release',h:'The model you call',p:'Your own fine-tuning is a small extra step on top of all this, usually SFT or preference tuning on a few thousand examples.'}
+ ]},
+aiembtune:{
+ nodes:{pairs:{x:8,y:190,w:150,h:62,t:'Training pairs',s:'query ↔ right passage'},hard:{x:220,y:56,w:150,h:62,t:'Hard negatives',s:'similar but wrong'},model:{x:220,y:190,w:150,h:62,t:'Embedding model',s:'contrastive loss'},eval:{x:220,y:324,w:150,h:62,t:'Retrieval eval',s:'recall@10, nDCG'},before:{x:470,y:56,w:190,h:62,t:'Before',s:'recall@10 = 0.71'},after:{x:470,y:190,w:190,h:62,t:'After',s:'recall@10 = 0.84'},reemb:{x:470,y:324,w:190,h:62,t:'Re-embed everything',s:'new index, then swap'}},
+ steps:[
+ {ph:'Fine-tuning an embedding model for your domain'},
+ {a:'pairs',b:'model',m:'pull pairs together',h:'Pairs from real usage',p:'Queries with the passage that answered them: search logs, ticket-to-article links, or questions generated by an LLM for each passage.'},
+ {a:'hard',b:'model',m:'push negatives apart',h:'Hard negatives matter most',p:'Passages that look relevant but are not, such as the policy for the wrong country. Contrastive loss pulls the right pairs together and pushes these apart.'},
+ {a:'model',b:'eval',m:'held-out queries',h:'Measure retrieval, not loss',p:'Recall@k (was the right passage in the top k?) and nDCG on a held-out set from your domain.'},
+ {a:'before',b:'after',m:'sample numbers',mark:{after:'lead'},h:'Domain gains',p:'General models miss jargon, product names and internal codes; tuning often lifts recall substantially. Try a reranker first: it is cheaper and often closes much of the gap.'},
+ {a:'after',b:'reemb',m:'old vectors incompatible',mark:{reemb:'warn'},h:'The operational cost: re-embed the corpus',p:'Vectors from different models live in different spaces. Build a new index alongside the old one, backfill, compare, then switch an alias. Store the model version with every vector.'}
+ ]},
 cicd:{
  nodes:{push:{x:8,y:40,w:150,h:58,t:'git push',s:'PR or main'},build:{x:180,y:40,w:150,h:58,t:'Build',s:'compile, image'},test:{x:352,y:40,w:150,h:58,t:'Test',s:'unit, integration'},scan:{x:524,y:40,w:180,h:58,t:'Scan',s:'deps, image, secrets'},registry:{x:524,y:330,w:180,h:62,t:'Artifact registry',s:'image@sha256:…'},staging:{x:352,y:330,w:150,h:62,t:'Staging',s:'deployed automatically'},approve:{x:180,y:330,w:150,h:62,t:'Approval',s:'release gate'},prod:{x:8,y:330,w:150,h:62,t:'Production',s:'rolled out gradually'}},
  steps:[

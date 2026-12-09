@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Network Fundamentals</title>
+<meta name="claude:search" content="Deep dive: how neural networks learn. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="ai.html#fundamentals">← AI and ML: How models learn</a>
+<h1>Deep dive: how neural networks learn</h1>
+<p>The mechanics underneath every model: how gradients flow backwards through layers, why models overfit and how regularization stops it, and how to measure whether a model is any good.</p>
+<nav class="pills" aria-label="On this page"><a href="#aigd">Forward and backward</a><a href="#aifit">Overfitting and regularization</a><a href="#aieval">Measuring quality</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="aigd"><div class="wrap">
+<h2>Forward and backward</h2>
+<p class="lede">A forward pass computes a prediction and its loss; a backward pass works out how every weight contributed to that loss; the optimizer then nudges every weight.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aigd"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Input flows through three layers to an output and a cross-entropy loss; gradients flow back from the loss through layer 3, 2 and 1 by the chain rule; the learning rate scales the weight update."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aifit"><div class="wrap">
+<h2>Overfitting and regularization</h2>
+<p class="lede">A model that memorises its training data looks perfect in training and fails on anything new. Held-out data shows when that starts.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aifit"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A dataset is split 80/10/10 into training, validation and test sets; validation loss starts rising while training loss falls; early stopping and regularization pick the best checkpoint; the test set is scored once."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aieval"><div class="wrap">
+<h2>Measuring quality</h2>
+<p class="lede">Accuracy hides the errors that matter. Precision and recall separate false alarms from misses.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aieval"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A spam classifier produces 90 true positives, 10 false positives and 30 false negatives, giving precision 0.90 and recall 0.75; moving the threshold trades one for the other."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>A complete PyTorch training loop</h3><div class="codebox"><pre><code>import torch, torch.nn as nn
+
+model = nn.Sequential(nn.Linear(784, 256), nn.ReLU(), nn.Dropout(0.2), nn.Linear(256, 10))
+loss_fn = nn.CrossEntropyLoss()
+opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=0.01)  # weight decay = L2-style regularization
+
+best = float(&quot;inf&quot;)
+for epoch in range(20):
+    model.train()                                  # dropout on
+    for x, y in train_loader:                      # batches
+        opt.zero_grad()
+        loss = loss_fn(model(x), y)                # forward pass + loss
+        loss.backward()                            # backward pass: gradients
+        opt.step()                                 # update weights
+
+    model.eval()                                   # dropout off
+    with torch.no_grad():                          # inference: no gradients
+        val = sum(loss_fn(model(x), y).item() for x, y in val_loader) / len(val_loader)
+    if val &lt; best:
+        best = val; torch.save(model.state_dict(), &quot;best.pt&quot;)   # early stopping by checkpoint</code></pre></div></div><div><h3>Training versus inference</h3><div class="tbl"><table><thead><tr><th></th><th>Training</th><th>Inference</th></tr></thead><tbody><tr><td>Goal</td><td>Learn the weights</td><td>Use the weights</td></tr><tr><td>Passes</td><td>Forward and backward</td><td>Forward only</td></tr><tr><td>Memory</td><td>Weights + gradients + optimizer state + activations (often 4–8× the weights)</td><td>Weights + activations (+ KV cache for LLMs)</td></tr><tr><td>Hardware</td><td>Many GPUs for days to months</td><td>One GPU or less per request; many requests batched</td></tr><tr><td>Changes the model?</td><td>Yes</td><td>No</td></tr></tbody></table></div></div><div><h3>Common loss functions</h3><div class="tbl"><table><thead><tr><th>Loss</th><th>Use for</th><th>Note</th></tr></thead><tbody><tr><td>Cross-entropy</td><td>Classification, next-token prediction</td><td>−log(probability of the right answer)</td></tr><tr><td>Mean squared error</td><td>Predicting numbers</td><td>Sensitive to outliers</td></tr><tr><td>Binary cross-entropy</td><td>Yes/no, multi-label</td><td>One sigmoid per label</td></tr><tr><td>Contrastive (InfoNCE)</td><td>Embedding models</td><td>Pull matching pairs together, push others apart</td></tr></tbody></table></div></div><div><h3>Regularization techniques</h3><div class="tbl"><table><thead><tr><th>Technique</th><th>How it helps</th></tr></thead><tbody><tr><td>More or augmented data</td><td>The best cure: crops, flips, paraphrases, noise</td></tr><tr><td>Early stopping</td><td>Keep the checkpoint with the best validation score</td></tr><tr><td>Weight decay (L2)</td><td>Penalises large weights, favouring simpler functions</td></tr><tr><td>Dropout</td><td>Randomly zeroes activations during training, so no unit can be relied on alone</td></tr><tr><td>Smaller model</td><td>Less capacity to memorise</td></tr><tr><td>Label smoothing</td><td>Stops the model being overconfident</td></tr></tbody></table></div></div><div class="wide"><h3>Which metric?</h3><div class="tbl"><table><thead><tr><th>Task</th><th>Metrics</th></tr></thead><tbody><tr><td>Classification</td><td>Precision, recall, F1, ROC-AUC, PR-AUC (imbalanced data), confusion matrix</td></tr><tr><td>Regression</td><td>MAE, RMSE, R²</td></tr><tr><td>Ranking and retrieval</td><td>Recall@k, precision@k, MRR, nDCG</td></tr><tr><td>Language models</td><td>Perplexity (pretraining); task evals and graders for applications</td></tr><tr><td>Any production model</td><td>Slice metrics by segment: an average can hide a group the model fails</td></tr></tbody></table></div></div><div><h3>Diagnosing a model</h3><ul><li><b>High training and validation error</b>: underfitting. Bigger model, more features, train longer, lower regularization.</li><li><b>Low training error, high validation error</b>: overfitting. More data, regularization, early stopping.</li><li><b>Loss is NaN or explodes</b>: learning rate too high, missing normalization, bad data; try gradient clipping.</li><li><b>Great offline, poor in production</b>: data leakage or a distribution shift between training data and real traffic.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.deeplearningbook.org/">Goodfellow, Bengio, Courville: Deep Learning (free online)</a></li><li><a href="https://docs.pytorch.org/tutorials/beginner/basics/optimization_tutorial.html">PyTorch: Optimizing model parameters</a></li><li><a href="https://developers.google.com/machine-learning/crash-course/overfitting">Google ML Crash Course: Overfitting</a></li><li><a href="https://scikit-learn.org/stable/modules/model_evaluation.html">scikit-learn: Model evaluation</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Specifications and tools checked in December 2026; sample names and numbers are marked. <a href="ai.html#fundamentals">AI and ML: How models learn</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

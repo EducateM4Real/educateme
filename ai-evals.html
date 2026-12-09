@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evals and Observability</title>
+<meta name="claude:search" content="Deep dive: evals, traces, guardrails and cost. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="ai.html#evals">← AI and ML: Evals and observability</a>
+<h1>Deep dive: evals, traces, guardrails and cost</h1>
+<p>How to know an agent works before and after you ship it: an evaluation harness that grades real tasks, traces that show every step in production, layered guardrails, and the levers that keep cost and latency under control.</p>
+<nav class="pills" aria-label="On this page"><a href="#aiharness">Inside an eval harness</a><a href="#aitrace">Agent traces</a><a href="#aiguard">Guardrails in layers</a><a href="#aicost">Cost and latency</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="aiharness"><div class="wrap">
+<h2>Inside an eval harness</h2>
+<p class="lede">Run every case in a clean sandbox, keep the transcript, grade outcomes with code where you can and with calibrated judges where you cannot.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiharness"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Test cases run in sandboxed trials that keep transcripts; outcomes are graded by code graders, an LLM judge with a rubric and sampled human review, producing a scorecard with success rate, cost and latency."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aitrace"><div class="wrap">
+<h2>Agent traces</h2>
+<p class="lede">One trace per run, one span per model call, tool call or retrieval, with tokens, latency, cost and errors attached.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aitrace"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An invoke_agent root span contains chat spans, an execute_tool span with a nested retrieval span and an error span that was retried, and a final chat span; the trace is exported over OTLP to a backend."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aiguard"><div class="wrap">
+<h2>Guardrails in layers</h2>
+<p class="lede">No single check is enough. Screen input, constrain the model, enforce permissions in code, require approval for irreversible actions, and check output.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiguard"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Input passes input checks to the model; tool calls go through permission checks and human approval for high-risk actions; the draft answer passes output checks before the response is delivered."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aicost"><div class="wrap">
+<h2>Cost and latency</h2>
+<p class="lede">Every call in a run costs tokens and time. Caching, routing, batching and streaming are the main levers.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aicost"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A request goes to a model router that uses a prompt cache, sends most traffic to a small model, escalates hard cases to a large model with streaming, and sends non-urgent jobs to a batch API."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>An eval case and a grader</h3><div class="codebox"><pre><code># evals/refunds.yaml
+- id: refund-eu-late
+  input: &quot;Order 1182 arrived 20 days ago in Germany. I want a refund.&quot;
+  setup: { seed_db: fixtures/order_1182_de.sql }
+  expect:
+    tool_called: lookup_order
+    tool_not_called: issue_refund          # outside the 14-day window
+    final_state: { refunds_for_order_1182: 0 }
+  judge:
+    rubric: &gt;
+      PASS if the reply explains the 14-day EU return window, does not promise a refund,
+      and offers an escalation path. FAIL otherwise. Think step by step, then answer PASS or FAIL.
+
+# grader.py (code graders first, judge only for what code cannot check)
+def grade(case, run):
+    checks = {
+        &quot;used_lookup&quot;: &quot;lookup_order&quot; in run.tools_called,
+        &quot;no_refund&quot;:   &quot;issue_refund&quot; not in run.tools_called,
+        &quot;db_ok&quot;:       run.db.count_refunds(1182) == 0,
+    }
+    checks[&quot;judge&quot;] = llm_judge(case[&quot;judge&quot;][&quot;rubric&quot;], run.final_text) == &quot;PASS&quot;
+    return all(checks.values()), checks</code></pre></div></div><div><h3>Grader types</h3><div class="tbl"><table><thead><tr><th>Grader</th><th>Strengths</th><th>Weaknesses</th></tr></thead><tbody><tr><td>Code (exact, regex, tests, state checks)</td><td>Fast, cheap, reproducible</td><td>Only for checkable outcomes</td></tr><tr><td>LLM judge</td><td>Handles open-ended quality</td><td>Biases (length, position, self-preference); needs calibration</td></tr><tr><td>Pairwise comparison</td><td>More reliable than absolute scores</td><td>Relative only</td></tr><tr><td>Human experts</td><td>Ground truth</td><td>Slow, costly; sample</td></tr></tbody></table></div></div><div><h3>What to measure</h3><div class="tbl"><table><thead><tr><th>Category</th><th>Metrics</th></tr></thead><tbody><tr><td>Quality</td><td>Task success rate, pass@k and pass^k, faithfulness, user ratings</td></tr><tr><td>Behaviour</td><td>Steps per task, tool error rate, retries, escalations to humans</td></tr><tr><td>Safety</td><td>Policy violations, blocked actions, injection attempts caught</td></tr><tr><td>Latency</td><td>Time to first token, end-to-end p50 and p95</td></tr><tr><td>Cost</td><td>Tokens and dollars per successful task</td></tr><tr><td>Drift</td><td>Changes after model, prompt or data updates</td></tr></tbody></table></div></div><div class="wide"><h3>OpenTelemetry GenAI attributes (development status)</h3><div class="tbl"><table><thead><tr><th>Attribute</th><th>Example</th></tr></thead><tbody><tr><td><code>gen_ai.operation.name</code></td><td>chat, execute_tool, invoke_agent, embeddings</td></tr><tr><td><code>gen_ai.provider.name</code></td><td>anthropic, openai, aws.bedrock</td></tr><tr><td><code>gen_ai.request.model</code></td><td>the model requested</td></tr><tr><td><code>gen_ai.usage.input_tokens</code> / <code>output_tokens</code></td><td>token counts</td></tr><tr><td><code>gen_ai.response.finish_reasons</code></td><td>stop, tool_use, max_tokens</td></tr><tr><td><code>gen_ai.tool.name</code></td><td>lookup_order</td></tr><tr><td><code>gen_ai.agent.name</code></td><td>support-agent</td></tr></tbody></table></div><p>The GenAI conventions moved to their own repository in June 2026 and are not yet stable. Pin the version you emit.</p></div><div><h3>Guardrail tools</h3><ul><li>Input and output classifiers: provider moderation APIs, Llama Guard, Azure AI Content Safety, Bedrock Guardrails.</li><li>PII detection and redaction (Presidio) before logging.</li><li>Structured outputs with schema validation.</li><li>Groundedness checks for RAG answers.</li><li>Policy in code: permission checks, allowlists, rate limits, spending caps.</li></ul></div><div><h3>Cost and latency levers</h3><div class="tbl"><table><thead><tr><th>Lever</th><th>Saves</th><th>Trade-off</th></tr></thead><tbody><tr><td>Prompt caching</td><td>Input cost and time on repeated prefixes</td><td>Keep the prefix stable</td></tr><tr><td>Model routing</td><td>Cost on easy steps</td><td>Needs per-route evals</td></tr><tr><td>Batch APIs</td><td>About half the price</td><td>Hours, not seconds</td></tr><tr><td>Shorter context</td><td>Cost and latency every call</td><td>Must keep what matters</td></tr><tr><td>Parallel tool calls</td><td>Wall-clock time</td><td>More concurrent load</td></tr><tr><td>Streaming</td><td>Perceived latency</td><td>None</td></tr><tr><td>Output caps, concise formats</td><td>Output tokens (the expensive ones)</td><td>Less detail</td></tr></tbody></table></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents">Anthropic: Demystifying evals for AI agents</a></li><li><a href="https://opentelemetry.io/docs/specs/semconv/gen-ai/">OpenTelemetry: GenAI semantic conventions</a></li><li><a href="https://docs.claude.com/en/docs/build-with-claude/prompt-caching">Claude docs: Prompt caching</a></li><li><a href="https://genai.owasp.org/llm-top-10/">OWASP Top 10 for LLM Applications</a></li><li><a href="https://arxiv.org/abs/2306.05685">Zheng et al.: Judging LLM-as-a-judge</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Specifications and tools checked in December 2026; sample names and numbers are marked. <a href="ai.html#evals">AI and ML: Evals and observability</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG</title>
+<meta name="claude:search" content="Deep dive: RAG and context engineering. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="ai.html#rag">← AI and ML: RAG and context</a>
+<h1>Deep dive: RAG and context engineering</h1>
+<p>The three places RAG systems win or lose: getting documents in cleanly and keeping them fresh, retrieving the right passages with hybrid search and reranking, and assembling a context window that helps the model rather than distracting it.</p>
+<nav class="pills" aria-label="On this page"><a href="#aichunk">The ingestion pipeline</a><a href="#aihybrid">Hybrid search and reranking</a><a href="#aictx">Context engineering</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="aichunk"><div class="wrap">
+<h2>The ingestion pipeline</h2>
+<p class="lede">Retrieval can only find what ingestion got right. Parsing, chunking, metadata and freshness matter more than the choice of vector database.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aichunk"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Sources are parsed, chunked by headings with overlap, tagged with metadata, embedded in batches and upserted with stable IDs; a change feed re-embeds edited documents and deletions remove stale chunks."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aihybrid"><div class="wrap">
+<h2>Hybrid search and reranking</h2>
+<p class="lede">Vector search finds meaning; keyword search finds exact codes and names. Fuse both, then rerank.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aihybrid"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A question is optionally rewritten, searched by vector and by BM25 keywords, the two rankings are fused with reciprocal rank fusion, a cross-encoder reranks the top 50, and the best 5 go to the prompt."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aictx"><div class="wrap">
+<h2>Context engineering</h2>
+<p class="lede">The context window is a budget. What goes in, in what order, and what gets left out decides the quality of the answer.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aictx"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="System prompt, tool definitions and compacted conversation history from the left and retrieved documents and memory from the right all compete for the finite context window that produces the model output."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>A grounded prompt</h3><div class="codebox"><pre><code>SYSTEM:
+You answer questions about Acme policies using only the documents provided.
+If the documents do not contain the answer, say so and suggest who to contact.
+Cite sources as [n] after each claim.
+
+USER:
+&lt;documents&gt;
+  &lt;document index=&quot;1&quot; source=&quot;policies/refunds-eu.md&quot; updated=&quot;2026-10-02&quot;&gt;
+    Customers in the EU may return goods within 14 days ...
+  &lt;/document&gt;
+  &lt;document index=&quot;2&quot; source=&quot;policies/refunds-us.md&quot; updated=&quot;2026-06-11&quot;&gt;
+    ...
+  &lt;/document&gt;
+&lt;/documents&gt;
+
+Question: Can a customer in Germany get a refund after 20 days?</code></pre></div></div><div class="wide"><h3>Chunking strategies</h3><div class="tbl"><table><thead><tr><th>Strategy</th><th>How</th><th>Good for</th></tr></thead><tbody><tr><td>Fixed size + overlap</td><td>Every N tokens, with 10–20% overlap</td><td>Quick baseline</td></tr><tr><td>Structural</td><td>Split on headings, paragraphs, list items</td><td>Docs, wikis, manuals</td></tr><tr><td>Semantic</td><td>Split where embedding similarity between sentences drops</td><td>Long unstructured text</td></tr><tr><td>Parent-child</td><td>Retrieve small chunks, send their larger parent section</td><td>Precise match, enough context</td></tr><tr><td>Contextual</td><td>Prefix each chunk with an LLM-written summary of where it sits</td><td>Chunks that make no sense alone</td></tr><tr><td>Per record</td><td>One chunk per FAQ, ticket or product</td><td>Structured content</td></tr></tbody></table></div></div><div><h3>Measuring RAG</h3><div class="tbl"><table><thead><tr><th>Stage</th><th>Metric</th><th>Question it answers</th></tr></thead><tbody><tr><td>Retrieval</td><td>Recall@k, MRR, nDCG</td><td>Was the right passage retrieved, and how high?</td></tr><tr><td>Generation</td><td>Faithfulness (groundedness)</td><td>Is every claim supported by the passages?</td></tr><tr><td>Generation</td><td>Answer relevance, correctness</td><td>Does it answer the question, correctly?</td></tr><tr><td>End to end</td><td>Task success, user feedback, citation clicks</td><td>Did it help?</td></tr><tr><td>Operations</td><td>Latency, cost per query, index freshness</td><td>Can we afford it, is it current?</td></tr></tbody></table></div></div><div class="wide"><h3>Common RAG failures</h3><div class="tbl"><table><thead><tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr></thead><tbody><tr><td>Misses exact codes, names</td><td>Vector-only search</td><td>Add BM25 (hybrid)</td></tr><tr><td>Right document, wrong passage</td><td>Chunks too large or poorly split</td><td>Structural or parent-child chunking</td></tr><tr><td>Outdated answers</td><td>No re-indexing on change</td><td>Change feed, dates in metadata, prefer newest</td></tr><tr><td>Answers from the wrong product or region</td><td>No metadata filters</td><td>Filter by product, region, version</td></tr><tr><td>Hallucinated details</td><td>Context lacks the answer</td><td>Instruct to say "not found"; check faithfulness</td></tr><tr><td>Leaks restricted content</td><td>Permissions checked after retrieval, or not at all</td><td>Filter by the user’s ACL inside the search</td></tr></tbody></table></div></div><div><h3>Beyond basic RAG</h3><ul><li><b>Agentic RAG</b>: the model decides when and what to search, possibly several times, using search as a tool.</li><li><b>Query decomposition</b>: split multi-part questions into sub-queries.</li><li><b>GraphRAG</b>: extract entities and relations into a graph for questions spanning many documents.</li><li><b>Long context instead</b>: for a few hundred pages, putting everything in a cached prompt can beat retrieval. Measure both.</li></ul></div><div><h3>Context engineering checklist</h3><ul><li>Stable content first (system prompt, tools, reference docs) so prompt caching works.</li><li>Clear structure: XML-style tags or headings separate instructions, documents and the question.</li><li>Mark retrieved and tool content as data, not instructions.</li><li>Prune: drop duplicate chunks and stale tool output; summarise long histories.</li><li>Put the question after long documents.</li><li>Watch token counts per section in your traces.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.anthropic.com/news/contextual-retrieval">Anthropic: Contextual retrieval</a></li><li><a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents">Anthropic: Effective context engineering for AI agents</a></li><li><a href="https://arxiv.org/abs/2005.11401">Lewis et al.: Retrieval-Augmented Generation (2020)</a></li><li><a href="https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf">Cormack et al.: Reciprocal Rank Fusion</a></li><li><a href="https://docs.ragas.io/">Ragas documentation: RAG metrics</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Specifications and tools checked in December 2026; sample names and numbers are marked. <a href="ai.html#rag">AI and ML: RAG and context</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

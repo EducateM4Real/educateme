@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transactions</title>
+<meta name="claude:search" content="Deep dive: transactions and concurrency. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="databases.html#transactions">← Database series: Transactions</a>
+<h1>Deep dive: transactions and concurrency</h1>
+<p>What can go wrong when transactions run at the same time and which isolation level prevents each problem, how MVCC lets readers and writers avoid blocking each other, why deadlocks happen, and how to keep data consistent across services that cannot share a transaction.</p>
+<nav class="pills" aria-label="On this page"><a href="#txanom">Isolation levels and anomalies</a><a href="#txmvcc">MVCC: versions instead of read locks</a><a href="#txlock">Deadlocks</a><a href="#txdist">Across services: sagas and the outbox</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="txanom"><div class="wrap">
+<h2>Isolation levels and anomalies</h2>
+<p class="lede">Each isolation level rules out a class of anomaly. Higher levels are safer and cost more.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="txanom"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Transaction B writes without committing and transaction A reads it, a dirty read prevented by Read Committed; A reads a row twice and sees different values, prevented by Repeatable Read; write skew between two doctors going off call is prevented only by Serializable."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="txmvcc"><div class="wrap">
+<h2>MVCC: versions instead of read locks</h2>
+<p class="lede">Updates create new row versions, so readers keep reading their snapshot while writers work.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="txmvcc"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A writer locks the row and writes version 2 with price 12 while a reader with an older snapshot still sees version 1 with price 10; after commit new readers see 12; cleanup removes the old version."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="txlock"><div class="wrap">
+<h2>Deadlocks</h2>
+<p class="lede">Two transactions each hold a lock the other needs. The database breaks the cycle by aborting one.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="txlock"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Transaction A locks account 1 and waits for account 2 while transaction B locks account 2 and waits for account 1; the deadlock detector rolls back B, which retries locking rows in a fixed order."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="txdist"><div class="wrap">
+<h2>Across services: sagas and the outbox</h2>
+<p class="lede">When data lives in several services, a business transaction becomes a sequence of local transactions with compensations.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="txdist"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The order service saves the order and an outbox event in one commit; a relay publishes it; payment and inventory services act in turn; when shipping fails, compensations release the items and refund the charge."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Isolation levels</h3><div class="tbl"><table><thead><tr><th>Level</th><th>Dirty read</th><th>Non-repeatable read</th><th>Phantom</th><th>Write skew</th><th>Notes</th></tr></thead><tbody><tr><td>Read Uncommitted</td><td>possible</td><td>possible</td><td>possible</td><td>possible</td><td>PostgreSQL treats it as Read Committed</td></tr><tr><td>Read Committed</td><td>prevented</td><td>possible</td><td>possible</td><td>possible</td><td>Default: PostgreSQL, SQL Server, Oracle</td></tr><tr><td>Repeatable Read</td><td>prevented</td><td>prevented</td><td>engine-dependent</td><td>possible</td><td>Default: MySQL InnoDB; snapshot in PostgreSQL</td></tr><tr><td>Snapshot (SQL Server)</td><td>prevented</td><td>prevented</td><td>prevented</td><td>possible</td><td>Requires row versioning to be enabled</td></tr><tr><td>Serializable</td><td>prevented</td><td>prevented</td><td>prevented</td><td>prevented</td><td>Retry on serialization failure (40001)</td></tr></tbody></table></div></div><div><h3>Transactions in code</h3><div class="codebox"><pre><code>-- Lock rows you will update, in a consistent order
+BEGIN;
+SELECT id, balance FROM accounts
+ WHERE id IN (1, 2) ORDER BY id FOR UPDATE;      -- lowest ID first, every time
+UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+UPDATE accounts SET balance = balance + 100 WHERE id = 2;
+COMMIT;
+
+-- Optimistic concurrency: no lock held while the user edits
+UPDATE products
+   SET price = 12, version = version + 1
+ WHERE id = 7 AND version = 3;                     -- 0 rows updated = someone else changed it
+
+-- Work queues without blocking each other
+SELECT id FROM jobs WHERE status = &#x27;ready&#x27;
+ ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED;</code></pre></div></div><div><h3>Retry wrapper</h3><div class="codebox"><pre><code>RETRYABLE = {&quot;40001&quot;, &quot;40P01&quot;}   # serialization failure, deadlock (PostgreSQL SQLSTATE)
+
+def in_transaction(conn, work, attempts=5):
+    for i in range(attempts):
+        try:
+            with conn.transaction():
+                return work(conn)
+        except DatabaseError as e:
+            if e.sqlstate not in RETRYABLE or i == attempts - 1:
+                raise
+            sleep(0.05 * 2 ** i * random())   # backoff with jitter</code></pre></div><p>Retried work must be safe to repeat: no emails or external calls inside the transaction.</p></div><div><h3>ACID in practice</h3><div class="tbl"><table><thead><tr><th>Property</th><th>Means</th><th>Mechanism</th></tr></thead><tbody><tr><td>Atomicity</td><td>All or nothing</td><td>Write-ahead log (WAL, transaction log), rollback</td></tr><tr><td>Consistency</td><td>Constraints hold after every commit</td><td>Keys, CHECK, foreign keys, triggers</td></tr><tr><td>Isolation</td><td>Concurrent transactions do not interfere (to the chosen level)</td><td>Locks, MVCC snapshots, serializable checks</td></tr><tr><td>Durability</td><td>Committed data survives a crash</td><td>WAL flushed to disk on commit; replicas</td></tr></tbody></table></div></div><div class="wide"><h3>Distributed options compared</h3><div class="tbl"><table><thead><tr><th>Approach</th><th>How</th><th>Trade-off</th></tr></thead><tbody><tr><td>One database</td><td>Keep data that must change together in one service</td><td>Simplest; limits service boundaries</td></tr><tr><td>Two-phase commit (XA)</td><td>Coordinator asks all to prepare, then commit</td><td>Blocking if the coordinator fails; rare in cloud services</td></tr><tr><td>Saga, orchestrated</td><td>A coordinator sends commands, handles failures</td><td>Clear flow; a central component</td></tr><tr><td>Saga, choreographed</td><td>Services react to each other’s events</td><td>Loose coupling; flow is harder to follow</td></tr><tr><td>Transactional outbox</td><td>Event written in the same local transaction</td><td>Needs a relay or CDC; at-least-once delivery</td></tr><tr><td>Idempotent consumers</td><td>Record processed message IDs</td><td>Required with at-least-once delivery</td></tr></tbody></table></div></div><div><h3>Rules of thumb</h3><ul><li>Keep transactions short; never wait for a user or an HTTP call inside one.</li><li>Use the default isolation level plus explicit locks where invariants matter, or Serializable with retries.</li><li>Lock in a consistent order; index the columns in your WHERE clauses so updates lock fewer rows.</li><li>Watch for long-running and idle-in-transaction sessions; they block cleanup and others.</li><li>Across services, design compensations and idempotency up front.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.postgresql.org/docs/current/transaction-iso.html">PostgreSQL docs: Transaction isolation</a></li><li><a href="https://www.postgresql.org/docs/current/explicit-locking.html">PostgreSQL docs: Explicit locking and deadlocks</a></li><li><a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide">SQL Server: Transaction locking and row versioning guide</a></li><li><a href="https://arxiv.org/abs/cs/0701157">Berenson et al.: A Critique of ANSI SQL Isolation Levels</a></li><li><a href="https://microservices.io/patterns/data/saga.html">microservices.io: Saga and Transactional outbox patterns</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for PostgreSQL 18, SQL Server 2025, MySQL 8 and MongoDB 8; checked in December 2026. <a href="databases.html#transactions">Database series: Transactions</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

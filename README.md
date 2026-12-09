@@ -13,7 +13,20 @@ Animated diagrams that follow one request at a time through common systems.
   - `devops-iac.html`: Terraform state and drift, modules and environments, Terraform in pull requests
   - `devops-deploy.html`: blue-green and canary, feature flags, zero-downtime schema migrations
   - `devops-observability.html`: distributed tracing, SLOs and burn-rate alerts, incident response
-- `databases.html`: a six-chapter database series, from basics to scale
+- `ai.html`: AI and ML series: how models learn, transformers/CNNs/RNNs, embedding spaces, RAG, production agents, evals and observability, MCP, fine-tuning
+  - `ai-fundamentals.html`: backpropagation, overfitting and regularization, evaluation metrics
+  - `ai-architectures.html`: tokenization, self-attention, CNNs, RNNs and LSTMs
+  - `ai-embeddings.html`: similarity and dimensionality, uses of embeddings, vector search at scale
+  - `ai-rag.html`: ingestion pipelines, hybrid search and reranking, context engineering
+  - `ai-agents.html`: tool calling, orchestration patterns, memory and state, why agents fail
+  - `ai-evals.html`: eval harnesses, agent traces, guardrails, cost and latency
+  - `ai-mcp.html`: MCP 2026-07-28 requests, OAuth for remote servers, multi round-trip requests
+  - `ai-finetune.html`: LoRA and QLoRA, how assistants are trained, tuning embedding models
+- `databases.html`: an eight-chapter database series: tables and keys, relational and non-relational data modeling, indexes, the life of a query, query optimization, transactions, replication, sharding
+  - `db-modeling.html`: normalisation, document modelling (embed or reference), key design for DynamoDB-style stores
+  - `db-schema.html`: schema design choices, composite index column order, covering indexes and index cost
+  - `db-query.html`: reading execution plans, join algorithms, query anti-patterns
+  - `db-transactions.html`: isolation anomalies, MVCC, deadlocks, sagas and the transactional outbox
   1. Tables, keys and joins
   2. Indexes: from scan to seek
   3. The life of a query
@@ -53,4 +66,4 @@ Open any HTML file in a browser. There is no build step and no dependencies apar
 
 ## Tools
 
-The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`, `devops-*.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.
+The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`, `devops-*.html`, `ai-*.html`, `db-*.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.

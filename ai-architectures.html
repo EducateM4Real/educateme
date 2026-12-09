@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architectures</title>
+<meta name="claude:search" content="Deep dive: tokenization, attention, CNNs and RNNs. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="ai.html#architectures">← AI and ML: Transformers, CNNs, RNNs</a>
+<h1>Deep dive: tokenization, attention, CNNs and RNNs</h1>
+<p>How text becomes tokens, how attention lets a transformer relate every word to every other, and the two architectures that came before: convolutional networks for images and recurrent networks for sequences.</p>
+<nav class="pills" aria-label="On this page"><a href="#aitok">Tokenization</a><a href="#aiattn">Self-attention</a><a href="#aicnn">Convolutional networks</a><a href="#airnn">Recurrent networks</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="aitok"><div class="wrap">
+<h2>Tokenization</h2>
+<p class="lede">Models never see letters. A tokenizer splits text into pieces from a fixed vocabulary, which explains several odd model behaviours.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aitok"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Byte-pair encoding merge rules learned from a corpus split &quot;unbelievably&quot; into three tokens with integer IDs; everything is counted in tokens; digits and rare words split in surprising ways."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aiattn"><div class="wrap">
+<h2>Self-attention</h2>
+<p class="lede">Each token asks a question (query), every token offers an answer key, and the matches decide how much of each token’s information (value) flows in.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiattn"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The token &quot;it&quot; is projected into a query, keys and values; the query is compared with every key to give attention weights; the weighted sum of values mostly takes from &quot;animal&quot;; many heads run in parallel."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aicnn"><div class="wrap">
+<h2>Convolutional networks</h2>
+<p class="lede">Small filters slide over an image and detect patterns wherever they appear; stacking them builds from edges to objects.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aicnn"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A 224 by 224 image passes through convolution filters that detect edges, pooling that downsamples, deeper convolutions for textures and parts, and a classifier head that predicts cat with 0.94."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="airnn"><div class="wrap">
+<h2>Recurrent networks</h2>
+<p class="lede">An RNN reads one token at a time and carries a memory forward. Its limits are why transformers took over.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="airnn"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The words &quot;The&quot;, &quot;cat&quot;, &quot;sat&quot; are read one at a time, each updating a hidden state h1, h2, h3; LSTM gates control what is kept; sequential processing and fading memory motivated transformers."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Architectures compared</h3><div class="tbl"><table><thead><tr><th></th><th>CNN</th><th>RNN / LSTM</th><th>Transformer</th></tr></thead><tbody><tr><td>Built for</td><td>Grids: images, audio spectrograms</td><td>Sequences, step by step</td><td>Sequences, all at once; now also images, audio, video</td></tr><tr><td>Key idea</td><td>Local filters with shared weights</td><td>Hidden state carried through time</td><td>Attention between all positions</td></tr><tr><td>Parallel training</td><td>Yes</td><td>No (step t waits for t − 1)</td><td>Yes</td></tr><tr><td>Long-range context</td><td>Grows with depth</td><td>Weak; fades over distance</td><td>Direct, within the context window</td></tr><tr><td>Cost vs input length</td><td>Linear</td><td>Linear</td><td>Quadratic in attention</td></tr><tr><td>Where it is used now</td><td>Edge vision, detection (YOLO), medical imaging</td><td>Small streaming and time-series models</td><td>LLMs, embedding models, vision transformers, speech</td></tr></tbody></table></div></div><div><h3>Inside a transformer block</h3><ul><li><b>Multi-head self-attention</b>: tokens exchange information.</li><li><b>MLP (feed-forward)</b>: each token transformed independently; most of the parameters live here.</li><li><b>Residual connections</b>: each sub-layer adds to its input, so gradients flow through deep stacks.</li><li><b>Layer normalization</b>: keeps activations in a stable range.</li><li><b>Positional information</b>: rotary embeddings (RoPE) in most current LLMs.</li><li>Encoder-only models (BERT) read text for embeddings and classification; decoder-only models (GPT, Claude, Llama) generate; encoder-decoder models (T5) map input to output.</li></ul></div><div><h3>Attention in code</h3><div class="codebox"><pre><code>import torch, math
+
+def attention(Q, K, V, causal=True):
+    # Q, K, V: (tokens, d)
+    scores = Q @ K.T / math.sqrt(Q.shape[-1])         # similarity of each query to each key
+    if causal:                                        # a token may not see the future
+        n = scores.shape[0]
+        scores = scores.masked_fill(torch.triu(torch.ones(n, n), 1).bool(), float(&quot;-inf&quot;))
+    weights = scores.softmax(dim=-1)                  # each row sums to 1
+    return weights @ V                                # weighted sum of values</code></pre></div><p>Production kernels such as FlashAttention compute the same result without materialising the full score matrix.</p></div><div><h3>Generation settings</h3><div class="tbl"><table><thead><tr><th>Setting</th><th>Effect</th></tr></thead><tbody><tr><td>Temperature</td><td>0 is near-deterministic; higher is more varied</td></tr><tr><td>top-p (nucleus)</td><td>Sample only from the smallest set of tokens covering probability p</td></tr><tr><td>Max tokens</td><td>Caps output length, cost and latency</td></tr><tr><td>Stop sequences</td><td>End generation at a marker</td></tr><tr><td>Structured output</td><td>Constrains decoding to match a JSON Schema</td></tr></tbody></table></div></div><div><h3>Why long context is expensive</h3><ul><li>Attention compares every token with every other: double the context, roughly four times the attention work.</li><li>The KV cache stores keys and values for every past token in every layer, so memory grows with context length times concurrent users.</li><li>Mitigations: grouped-query attention, sliding-window attention, quantized KV caches, and prompt caching on the provider side.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://arxiv.org/abs/1706.03762">Vaswani et al.: Attention Is All You Need (2017)</a></li><li><a href="https://jalammar.github.io/illustrated-transformer/">Jay Alammar: The Illustrated Transformer</a></li><li><a href="https://huggingface.co/learn/llm-course/chapter6/1">Hugging Face LLM course: Tokenizers</a></li><li><a href="https://cs231n.github.io/convolutional-networks/">Stanford CS231n: Convolutional networks</a></li><li><a href="https://colah.github.io/posts/2015-08-Understanding-LSTMs/">Christopher Olah: Understanding LSTM networks</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Specifications and tools checked in December 2026; sample names and numbers are marked. <a href="ai.html#architectures">AI and ML: Transformers, CNNs, RNNs</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

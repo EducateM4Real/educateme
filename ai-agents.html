@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents</title>
+<meta name="claude:search" content="Deep dive: building agents that hold up in production. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="ai.html#agents">← AI and ML: Production agents</a>
+<h1>Deep dive: building agents that hold up in production</h1>
+<p>The engineering around the model: tool calling done defensively, orchestration patterns from simplest to most autonomous, memory and durable state, and the failure modes that separate a demo from a system people rely on.</p>
+<nav class="pills" aria-label="On this page"><a href="#aitool">Tool calling, in detail</a><a href="#aiorch">Orchestration patterns</a><a href="#aimem">Memory and state</a><a href="#aifail">Why the hard ones fail</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="aitool"><div class="wrap">
+<h2>Tool calling, in detail</h2>
+<p class="lede">The model only proposes a call. Your code validates it, checks permissions, executes it safely and returns something useful.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aitool"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The app sends tool definitions to the model API; the model returns a structured get_order call; the app validates arguments and permissions, executes with timeouts and idempotency, and returns a concise result for the next call."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aiorch"><div class="wrap">
+<h2>Orchestration patterns</h2>
+<p class="lede">Routing, orchestrator-workers and evaluator loops, made durable so long runs survive crashes and human pauses.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiorch"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A request is routed to a cheap path or an orchestrator that fans subtasks out to workers with clean contexts, collects condensed findings, has an evaluator check the draft, and checkpoints each step in a durable workflow."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aimem"><div class="wrap">
+<h2>Memory and state</h2>
+<p class="lede">Models are stateless. Everything an agent knows mid-task or across sessions is something your system stores and puts back.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aimem"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A new message joins the context window alongside working state; long-term memory is retrieved and written; past runs are recorded; compaction summarizes old turns; checkpoints let a run resume."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aifail"><div class="wrap">
+<h2>Why the hard ones fail</h2>
+<p class="lede">Six failure modes that show up once real users and real systems are involved, and the engineering that contains each.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aifail"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Loops, prompt injection, context rot, tool failures, silent regressions and runaway cost each hit the production agent; mitigations include step limits, least privilege, compaction, validation, evals in CI and budgets."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>A minimal agent loop</h3><div class="codebox"><pre><code>import anthropic, json
+client = anthropic.Anthropic()
+
+TOOLS = [{
+  &quot;name&quot;: &quot;get_order&quot;,
+  &quot;description&quot;: &quot;Look up an order by its 4-digit ID. Returns status, total and delivery date.&quot;,
+  &quot;input_schema&quot;: {&quot;type&quot;: &quot;object&quot;, &quot;properties&quot;: {&quot;order_id&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;pattern&quot;: &quot;^[0-9]{4}$&quot;}},
+                   &quot;required&quot;: [&quot;order_id&quot;]},
+}]
+
+def run(goal, user, max_steps=10, budget_tokens=50_000):
+    messages, used = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: goal}], 0
+    for step in range(max_steps):                          # hard step limit
+        r = client.messages.create(model=&quot;claude-sonnet-5-5&quot;, max_tokens=1024,
+                                   tools=TOOLS, messages=messages)
+        used += r.usage.input_tokens + r.usage.output_tokens
+        messages.append({&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: r.content})
+        if r.stop_reason != &quot;tool_use&quot;:
+            return r.content                                # done
+        if used &gt; budget_tokens:
+            raise RuntimeError(&quot;token budget exceeded&quot;)
+        results = []
+        for call in (b for b in r.content if b.type == &quot;tool_use&quot;):
+            try:
+                out = execute(call.name, call.input, user)  # validates + checks the user&#x27;s permissions
+                results.append({&quot;type&quot;: &quot;tool_result&quot;, &quot;tool_use_id&quot;: call.id, &quot;content&quot;: json.dumps(out)})
+            except ToolError as e:                          # errors the model can act on
+                results.append({&quot;type&quot;: &quot;tool_result&quot;, &quot;tool_use_id&quot;: call.id, &quot;content&quot;: str(e), &quot;is_error&quot;: True})
+        messages.append({&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: results})
+    raise RuntimeError(&quot;step limit reached&quot;)</code></pre></div><p>Frameworks (LangGraph, the OpenAI and Claude Agent SDKs, Google ADK, Pydantic AI) add state graphs, checkpointing, streaming and tracing around this same loop.</p></div><div><h3>Workflow or agent?</h3><div class="tbl"><table><thead><tr><th></th><th>Workflow</th><th>Agent</th></tr></thead><tbody><tr><td>Who decides the steps</td><td>Your code</td><td>The model</td></tr><tr><td>Predictability</td><td>High</td><td>Lower</td></tr><tr><td>Best for</td><td>Known, repeatable processes</td><td>Open-ended tasks where steps vary</td></tr><tr><td>Testing</td><td>Like ordinary code</td><td>Statistical: eval suites, multiple trials</td></tr><tr><td>Cost and latency</td><td>Bounded</td><td>Variable; needs budgets</td></tr></tbody></table></div></div><div><h3>Writing good tools</h3><ul><li>Few, well-separated tools beat many overlapping ones.</li><li>Names and descriptions say when to use the tool and when not to, with an example.</li><li>Arguments are typed and constrained (enums, patterns); prefer IDs over free text.</li><li>Return concise, relevant fields; paginate large results.</li><li>Errors explain how to recover.</li><li>Side-effecting tools are idempotent and require confirmation above a risk threshold.</li><li>Tools act with the end user’s identity and permissions.</li></ul></div><div><h3>Multi-agent: when it helps</h3><div class="tbl"><table><thead><tr><th>Helps</th><th>Hurts</th></tr></thead><tbody><tr><td>Independent subtasks that can run in parallel (research, many files)</td><td>Tightly coupled tasks where agents must share every detail</td></tr><tr><td>Keeping each context small and focused</td><td>Simple tasks: one agent with good tools is cheaper</td></tr><tr><td>Different tools or permissions per role</td><td>Debugging: more hops, more places to fail</td></tr></tbody></table></div></div><div class="wide"><h3>Production readiness checklist</h3><ul><li>Step, time and token limits on every run.</li><li>Durable state: resume after crashes and human pauses without repeating side effects.</li><li>Least-privilege tools; approvals for irreversible actions.</li><li>Untrusted content (web, email, documents) treated as data.</li><li>Evals for the top tasks and known failure cases, run in CI.</li><li>Tracing of every model call, tool call and retrieval.</li><li>Pinned model versions; staged rollout for prompt and model changes.</li><li>A fallback path: hand off to a human, or a safe "I can’t do that".</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.anthropic.com/engineering/building-effective-agents">Anthropic: Building effective agents</a></li><li><a href="https://www.anthropic.com/engineering/writing-tools-for-agents">Anthropic: Writing effective tools for agents</a></li><li><a href="https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview">Claude docs: Tool use</a></li><li><a href="https://langchain-ai.github.io/langgraph/concepts/persistence/">LangGraph: Persistence and durable execution</a></li><li><a href="https://genai.owasp.org/llm-top-10/">OWASP Top 10 for LLM Applications</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Specifications and tools checked in December 2026; sample names and numbers are marked. <a href="ai.html#agents">AI and ML: Production agents</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fine-tuning</title>
+<meta name="claude:search" content="Deep dive: fine-tuning and adapting models. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="ai.html#finetune">← AI and ML: Fine-tuning</a>
+<h1>Deep dive: fine-tuning and adapting models</h1>
+<p>How parameter-efficient fine-tuning works, where your fine-tuning sits in the pipeline that turns a raw model into an assistant, and how to adapt an embedding model to your domain without breaking your vector store.</p>
+<nav class="pills" aria-label="On this page"><a href="#ailora">LoRA and QLoRA</a><a href="#aialign">From raw model to assistant</a><a href="#aiembtune">Tuning an embedding model</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="ailora"><div class="wrap">
+<h2>LoRA and QLoRA</h2>
+<p class="lede">Freeze the big weight matrices and learn a small low-rank correction beside them: a fraction of the memory, adapters measured in megabytes.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="ailora"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Input x flows through the frozen 4096 by 4096 weight matrix W and through a trainable adapter path A then B of rank 16; the outputs add; QLoRA stores W in 4-bit; adapters can be merged or swapped."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aialign"><div class="wrap">
+<h2>From raw model to assistant</h2>
+<p class="lede">Pretraining, instruction tuning, preference tuning and reinforcement learning. Your fine-tuning is a small step at the end of this pipeline.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aialign"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Web-scale text pretrains a base model, which is instruction tuned with SFT, preference tuned with chosen and rejected pairs, trained with reinforcement learning on checkable rewards, evaluated and red-teamed, and released as an assistant."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="aiembtune"><div class="wrap">
+<h2>Tuning an embedding model</h2>
+<p class="lede">Contrastive training on your own query and passage pairs, with hard negatives, lifts retrieval on domain jargon, at the cost of re-embedding everything.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiembtune"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Training pairs and hard negatives train an embedding model with contrastive loss; retrieval evaluation shows recall at 10 rising from 0.71 to 0.84 on sample numbers; the corpus must be re-embedded into a new index."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Prompting, RAG or fine-tuning?</h3><div class="tbl"><table><thead><tr><th>Need</th><th>Best first tool</th><th>Why</th></tr></thead><tbody><tr><td>Knowledge that changes (policies, prices, docs)</td><td>RAG</td><td>Update the index, not the model; citations</td></tr><tr><td>A consistent output format or style</td><td>Prompting, then fine-tuning</td><td>Examples in the prompt often suffice</td></tr><tr><td>A narrow skill at lower cost and latency</td><td>Fine-tune a small model (distillation)</td><td>Match a large model on one task</td></tr><tr><td>Better tool use for your tools</td><td>Better tool descriptions, then fine-tuning</td><td>Descriptions are cheap to change</td></tr><tr><td>Domain retrieval quality</td><td>Reranker, then embedding fine-tuning</td><td>Rerankers need no re-indexing</td></tr><tr><td>Behaviour you can grade automatically</td><td>Reinforcement fine-tuning</td><td>Optimises directly for your grader</td></tr></tbody></table></div></div><div class="wide"><h3>LoRA fine-tuning with Hugging Face</h3><div class="codebox"><pre><code>from datasets import load_dataset
+from peft import LoraConfig
+from trl import SFTTrainer, SFTConfig
+
+data = load_dataset(&quot;json&quot;, data_files={&quot;train&quot;: &quot;train.jsonl&quot;, &quot;eval&quot;: &quot;eval.jsonl&quot;})
+# each line: {&quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: ...}, {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: ...}]}
+
+peft = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05,
+                  target_modules=[&quot;q_proj&quot;, &quot;k_proj&quot;, &quot;v_proj&quot;, &quot;o_proj&quot;], task_type=&quot;CAUSAL_LM&quot;)
+
+trainer = SFTTrainer(
+    model=&quot;meta-llama/Llama-3.1-8B-Instruct&quot;,       # sample open-weights model
+    train_dataset=data[&quot;train&quot;], eval_dataset=data[&quot;eval&quot;], peft_config=peft,
+    args=SFTConfig(output_dir=&quot;out&quot;, num_train_epochs=2, learning_rate=2e-4,
+                   per_device_train_batch_size=4, gradient_accumulation_steps=4,
+                   eval_strategy=&quot;epoch&quot;, save_strategy=&quot;epoch&quot;, load_best_model_at_end=True),
+)
+trainer.train()
+trainer.save_model(&quot;out/adapter&quot;)                 # a few tens of megabytes</code></pre></div><p>Hosted APIs (OpenAI, Google Vertex AI, Amazon Bedrock, Azure) offer fine-tuning on some models without managing GPUs; check which models and methods each supports.</p></div><div><h3>Methods compared</h3><div class="tbl"><table><thead><tr><th>Method</th><th>Trains</th><th>Data</th><th>Use for</th></tr></thead><tbody><tr><td>Full fine-tuning</td><td>All weights</td><td>Large</td><td>Big domain shifts, when you have the compute</td></tr><tr><td>LoRA / QLoRA</td><td>Small adapters</td><td>Hundreds to tens of thousands of examples</td><td>Most adaptation work</td></tr><tr><td>SFT</td><td>On ideal answers</td><td>Input, output pairs</td><td>Format, style, skills</td></tr><tr><td>DPO</td><td>On preferences</td><td>Prompt, chosen, rejected</td><td>Tone, helpfulness, "prefer this over that"</td></tr><tr><td>RL fine-tuning (RFT, GRPO)</td><td>Against a grader</td><td>Prompts + a scoring function</td><td>Reasoning on checkable tasks</td></tr><tr><td>Distillation</td><td>Small model on a large model’s outputs</td><td>Generated examples</td><td>Lower cost and latency</td></tr></tbody></table></div></div><div><h3>Training data checklist</h3><ul><li>Representative of real traffic, including edge cases and refusals.</li><li>Consistent: the same kind of input always gets the same kind of output.</li><li>Deduplicated, with personal data removed or permitted.</li><li>A held-out eval set from the same distribution, never trained on.</li><li>Format matches inference exactly (system prompt, chat template, tool format).</li><li>Start small (a few hundred examples), measure, then grow.</li></ul></div><div><h3>Risks</h3><div class="tbl"><table><thead><tr><th>Risk</th><th>Mitigation</th></tr></thead><tbody><tr><td>Catastrophic forgetting</td><td>LoRA, mix in general data, evaluate broadly</td></tr><tr><td>Overfitting to a small set</td><td>Fewer epochs, eval each epoch, early stopping</td></tr><tr><td>Safety behaviour weakened</td><td>Include refusal examples; rerun safety evals</td></tr><tr><td>Maintenance</td><td>Retrain when the base model changes; keep the pipeline automated</td></tr><tr><td>Licensing</td><td>Check the base model’s licence and your data rights</td></tr></tbody></table></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://arxiv.org/abs/2106.09685">Hu et al.: LoRA (2021)</a></li><li><a href="https://arxiv.org/abs/2305.14314">Dettmers et al.: QLoRA (2023)</a></li><li><a href="https://arxiv.org/abs/2305.18290">Rafailov et al.: Direct Preference Optimization (2023)</a></li><li><a href="https://huggingface.co/docs/trl/">Hugging Face TRL documentation</a></li><li><a href="https://sbert.net/docs/sentence_transformer/training_overview.html">Sentence Transformers: Training overview</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Specifications and tools checked in December 2026; sample names and numbers are marked. <a href="ai.html#finetune">AI and ML: Fine-tuning</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

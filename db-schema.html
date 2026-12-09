@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schema and Index Design</title>
+<meta name="claude:search" content="Deep dive: schema and index design. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="databases.html#indexes">← Database series: Indexes</a>
+<h1>Deep dive: schema and index design</h1>
+<p>The decisions you make when creating a table, from keys and types to constraints, partitions and history. Then how to design indexes that match real queries: column order, covering indexes, and what every index costs.</p>
+<nav class="pills" aria-label="On this page"><a href="#dbschema">Schema design decisions</a><a href="#dbcomp">Composite index column order</a><a href="#dbcover">Covering indexes and index cost</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="dbschema"><div class="wrap">
+<h2>Schema design decisions</h2>
+<p class="lede">Keys, types and constraints are cheap to get right on day one and expensive to change on a table with a billion rows.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dbschema"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A new orders table needs a primary key choice, precise types, and constraints; these lead to planning for schema changes, partitioning very large tables, and handling history and deletes."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dbcomp"><div class="wrap">
+<h2>Composite index column order</h2>
+<p class="lede">An index on several columns helps only through its leftmost columns. Put equality columns first, then the sort column, then ranges.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dbcomp"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="For customer 42’s open orders newest first, an index on placed_at scans millions of entries, an index on customer_id, status, placed_at seeks and reads 20 entries, and an index starting with placed_at cannot use the customer filter."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dbcover"><div class="wrap">
+<h2>Covering indexes and index cost</h2>
+<p class="lede">An index that contains every column a query needs never touches the table. But every index slows every write.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dbcover"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A plain index on customer_id needs one table lookup per matching row; adding INCLUDE (total) makes an index-only scan; each index adds write cost, so unused indexes should be dropped."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Index types</h3><div class="tbl"><table><thead><tr><th>Type</th><th>Good for</th><th>Engines</th></tr></thead><tbody><tr><td>B-tree</td><td>Equality, ranges, sorting, prefixes: the default</td><td>All</td></tr><tr><td>Hash</td><td>Equality only</td><td>PostgreSQL, MySQL MEMORY</td></tr><tr><td>GIN / inverted</td><td>Arrays, JSONB containment, full-text search</td><td>PostgreSQL; full-text indexes elsewhere</td></tr><tr><td>GiST / SP-GiST</td><td>Geometry, ranges, nearest neighbour</td><td>PostgreSQL (PostGIS)</td></tr><tr><td>BRIN</td><td>Huge, naturally ordered tables (time series)</td><td>PostgreSQL</td></tr><tr><td>Columnstore</td><td>Analytics over many rows, few columns</td><td>SQL Server, Oracle, column stores</td></tr><tr><td>Vector (HNSW, IVF)</td><td>Nearest-neighbour similarity search</td><td>pgvector, dedicated vector stores (AI series)</td></tr></tbody></table></div></div><div><h3>Index patterns in SQL</h3><div class="codebox"><pre><code>-- Composite: equality, then sort, then range (ESR)
+CREATE INDEX orders_cust_status_date ON orders (customer_id, status, placed_at DESC);
+
+-- Covering: add selected columns without making them part of the key
+CREATE INDEX orders_cust_cover ON orders (customer_id) INCLUDE (total, status);
+
+-- Partial: index only the rows queries care about
+CREATE INDEX orders_open ON orders (placed_at) WHERE status = &#x27;open&#x27;;
+
+-- Expression: match a function used in WHERE
+CREATE INDEX users_email_lower ON users (lower(email));
+
+-- Unique: enforce a rule, and get an index for free
+CREATE UNIQUE INDEX users_email_unique ON users (lower(email));
+
+-- Build without blocking writes on a live table
+CREATE INDEX CONCURRENTLY orders_sku ON order_items (sku);   -- PostgreSQL
+-- SQL Server: CREATE INDEX … WITH (ONLINE = ON)</code></pre></div></div><div><h3>Choosing a primary key</h3><div class="tbl"><table><thead><tr><th>Key</th><th>Pros</th><th>Cons</th></tr></thead><tbody><tr><td>bigint identity / sequence</td><td>Small, fast, ordered inserts</td><td>Guessable; needs coordination across shards</td></tr><tr><td>UUIDv4</td><td>Generated anywhere, unguessable</td><td>Random inserts fragment B-trees; 16 bytes</td></tr><tr><td>UUIDv7 / ULID</td><td>Generated anywhere, time-ordered inserts</td><td>Reveals creation time; 16 bytes</td></tr><tr><td>Natural key (email, SKU)</td><td>Meaningful</td><td>Changes over time; often composite and wide</td></tr></tbody></table></div></div><div><h3>Type choices that matter</h3><div class="tbl"><table><thead><tr><th>Data</th><th>Use</th><th>Avoid</th></tr></thead><tbody><tr><td>Money</td><td>numeric(12,2) / decimal, or integer cents</td><td>float, real</td></tr><tr><td>Moments in time</td><td>timestamptz / datetimeoffset (store UTC)</td><td>Local time without zone; strings</td></tr><tr><td>Status values</td><td>Small text with CHECK, enum, or lookup table</td><td>Free text</td></tr><tr><td>Flexible attributes</td><td>jsonb with a GIN index, for truly variable data</td><td>jsonb for core fields you filter on</td></tr><tr><td>Large text, files</td><td>Object storage + a URL column</td><td>Multi-megabyte blobs in hot tables</td></tr></tbody></table></div></div><div class="wide"><h3>Index design checklist</h3><ul><li>Start from the slowest and most frequent queries, not from the columns.</li><li>Index foreign keys used in joins and cascading deletes.</li><li>One well-ordered composite index often replaces several single-column ones.</li><li>Prefer selective leading columns for equality filters; low-cardinality flags work as leading columns only with other filters, or as partial indexes.</li><li>Cover hot read queries; avoid covering everything.</li><li>Review usage statistics quarterly and drop unused or duplicate indexes.</li><li>Rebuild or reindex only when measurements show bloat or fragmentation hurting reads.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.postgresql.org/docs/current/indexes.html">PostgreSQL docs: Indexes</a></li><li><a href="https://use-the-index-luke.com/">Use The Index, Luke (Markus Winand)</a></li><li><a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-index-design-guide">SQL Server: Index architecture and design guide</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9562">RFC 9562: UUID versions, including v7</a></li><li><a href="https://www.mongodb.com/docs/manual/tutorial/equality-sort-range-guideline/">MongoDB: The ESR (Equality, Sort, Range) rule</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for PostgreSQL 18, SQL Server 2025, MySQL 8 and MongoDB 8; checked in December 2026. <a href="databases.html#indexes">Database series: Indexes</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

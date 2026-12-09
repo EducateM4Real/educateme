@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI and Machine Learning</title>
+<meta name="claude:search" content="An animated explainer series on AI and machine learning: how neural networks train, transformers, CNNs and RNNs, embedding spaces and vector search, RAG and context engineering, production agents, evaluation and observability, the Model Context Protocol, and fine-tuning. Each chapter links to a deep-dive page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:1100px;position:relative}
+.route{row-gap:22px}
+.route::before{content:"";position:absolute;left:12.5%;right:12.5%;display:none;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+@media(max-width:700px){.route::before{display:block}.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>AI and Machine Learning</h1>
+<p>How models actually work, not just how to call them, and how to build agents that real users can depend on. The first three chapters cover the foundations: training, architectures and embedding spaces. The next three cover production systems: RAG, agents, evaluation and observability. The last two cover the Model Context Protocol and fine-tuning.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#fundamentals"><i>1</i><strong>How models learn</strong><span>training vs inference</span></a></li><li><a href="#architectures"><i>2</i><strong>Transformers, CNNs, RNNs</strong><span>architectures</span></a></li><li><a href="#embeddings"><i>3</i><strong>Embedding spaces</strong><span>meaning as vectors</span></a></li><li><a href="#rag"><i>4</i><strong>RAG and context</strong><span>grounding answers</span></a></li><li><a href="#agents"><i>5</i><strong>Production agents</strong><span>tools in a loop</span></a></li><li><a href="#evals"><i>6</i><strong>Evals and observability</strong><span>knowing it works</span></a></li><li><a href="#mcp"><i>7</i><strong>Model Context Protocol</strong><span>MCP</span></a></li><li><a href="#finetune"><i>8</i><strong>Fine-tuning</strong><span>adapting models</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="fundamentals"><div class="wrap">
+<h2>1. How neural networks learn</h2>
+<p class="lede">Every model in this series, from a spam filter to a frontier LLM, is trained the same basic way: predict, measure the error, nudge millions of weights to reduce it, repeat. Inference is the cheap part that runs in production.</p>
+<a class="more" href="ai-fundamentals.html">Deep dive: backpropagation, overfitting and regularization, evaluation metrics →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aitrain"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A batch of training data goes through the model to a prediction, the loss measures the error, backpropagation computes gradients, the optimizer updates the weights; after training the checkpoint is used for inference with frozen weights."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Parameters (weights)</dt><dd>The numbers a model learns. Small models have millions; large language models have hundreds of billions.</dd><dt>Loss</dt><dd>A single number measuring how wrong the predictions are. Training minimises it.</dd><dt>Hyperparameters</dt><dd>Settings chosen by people, not learned: learning rate, batch size, number of layers.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="architectures"><div class="wrap">
+<h2>2. Transformers, CNNs and RNNs</h2>
+<p class="lede">An architecture is the shape of the network: what connects to what. CNNs are built for images, RNNs read sequences step by step, and transformers, which let every token look at every other, power today’s language models.</p>
+<a class="more" href="ai-architectures.html">Deep dive: tokenization, attention, CNNs, RNNs and LSTMs →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiarch"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Text is tokenized into IDs, turned into embeddings, passed through N transformer blocks, converted to logits for the last position, sampled to choose the next token, which is appended and fed back in."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Token</dt><dd>A piece of text from a fixed vocabulary; models read and write tokens, not characters.</dd><dt>Attention</dt><dd>A way for each token to pull in information from the tokens most relevant to it.</dd><dt>Context window</dt><dd>The maximum number of tokens a model can consider at once.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="embeddings"><div class="wrap">
+<h2>3. Embedding spaces</h2>
+<p class="lede">An embedding turns text, images or code into a vector so that similar meanings land close together. Distance in that space is what powers semantic search, RAG, clustering and recommendations.</p>
+<a class="more" href="ai-embeddings.html">Deep dive: similarity and dimensionality, what embeddings are used for, vector search at scale →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiembed"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Three texts are embedded by one model into 1,024-dimensional vectors; &quot;reset password&quot; and &quot;can’t log in&quot; land close together with high cosine similarity while &quot;pizza near me&quot; lands far away; nearest-neighbour search builds on this."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Vector</dt><dd>A fixed-length list of numbers; here, a point in a space with hundreds or thousands of dimensions.</dd><dt>Cosine similarity</dt><dd>How closely two vectors point the same way: 1 identical direction, 0 unrelated.</dd><dt>Nearest neighbours</dt><dd>The stored vectors closest to a query vector.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="rag"><div class="wrap">
+<h2>4. Retrieval-augmented generation (RAG)</h2>
+<p class="lede">RAG answers questions from your own documents: find the most relevant passages, put them in the prompt, and have the model answer from them with citations. Getting the right text into the context window is most of the work.</p>
+<a class="more" href="ai-rag.html">Deep dive: ingestion pipelines, hybrid search and reranking, context engineering →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="airag"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Documents are chunked, embedded and indexed offline; at question time the question is embedded, the best chunks are retrieved and reranked, assembled into a prompt, and the LLM answers with citations."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Chunk</dt><dd>A passage of a document, typically a few hundred tokens, that is embedded and retrieved as a unit.</dd><dt>Reranker</dt><dd>A slower, more accurate model that reorders the top candidates.</dd><dt>Grounding</dt><dd>Answering only from supplied sources, so claims can be checked.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="agents"><div class="wrap">
+<h2>5. Agents in production</h2>
+<p class="lede">An agent is a model in a loop: it chooses a tool, sees the result, and decides what to do next until the goal is met. Demos are easy; agents that real users depend on need control flow, state, permissions and limits around that loop.</p>
+<a class="more" href="ai-agents.html">Deep dive: tool calling, orchestration, memory and state, why agents fail →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aiagent"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A user goal goes to the LLM, which calls lookup_order, receives the result, records state, calls issue_refund which pauses for human approval, receives the refund ID and gives a final answer when no more tool calls are needed."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Tool</dt><dd>A function the model may ask your code to run, described by a name and a JSON Schema.</dd><dt>Workflow vs agent</dt><dd>A workflow follows code-defined steps; an agent decides its own steps. Prefer workflows where steps are predictable.</dd><dt>Human in the loop</dt><dd>Pausing for a person to approve or correct before an action takes effect.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="evals"><div class="wrap">
+<h2>6. Evaluation, guardrails and observability</h2>
+<p class="lede">You cannot improve what you cannot measure. An evaluation harness tests every change before release; traces show what agents actually do in production; failures found in production become new test cases.</p>
+<a class="more" href="ai-evals.html">Deep dive: eval harnesses, agent traces, guardrails, cost and latency →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aievalobs"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An eval dataset runs through an eval harness that gates CI; a deployed agent emits OpenTelemetry traces that feed dashboards and failure review; failures are added back to the eval dataset."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Eval</dt><dd>A repeatable test of model or agent behaviour, graded by code, a model, or people.</dd><dt>LLM-as-judge</dt><dd>Using a model with a rubric to grade outputs that code cannot check.</dd><dt>Trace</dt><dd>The tree of steps (model calls, tool calls, retrievals) in one agent run.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="mcp"><div class="wrap">
+<h2>7. Model Context Protocol (MCP)</h2>
+<p class="lede">MCP is the open standard for connecting AI applications to tools and data. A host such as Claude or an IDE runs MCP clients; each connects to a server that exposes tools, resources and prompts. Build a server once and any MCP host can use it.</p>
+<a class="more" href="ai-mcp.html">Deep dive: the stateless 2026-07-28 protocol, OAuth for remote servers, multi round-trip requests →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aimcp"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A user asks the host application, which runs one MCP client per server (GitHub, Postgres, local files); servers list their tools; the model chooses create_issue; the GitHub client calls the server and returns the result."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Host</dt><dd>The AI application the user interacts with.</dd><dt>Server</dt><dd>A program exposing tools, resources and prompts over MCP, locally or remotely.</dd><dt>Transport</dt><dd>stdio for local servers; Streamable HTTP for remote ones.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="finetune"><div class="wrap">
+<h2>8. Fine-tuning and adapting models</h2>
+<p class="lede">Fine-tuning continues training a model on your examples to change how it behaves. It is powerful but costly to maintain, so try prompting and RAG first, and evaluate against them.</p>
+<a class="more" href="ai-finetune.html">Deep dive: LoRA and QLoRA, how assistants are trained, tuning embedding models →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="aitune"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Prompting first, then RAG when the model lacks facts, then fine-tuning when it needs a skill or style; curated training data trains an adapted model from a base model, which is evaluated against the baseline and served."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>SFT</dt><dd>Supervised fine-tuning: training on input and ideal-output pairs.</dd><dt>LoRA</dt><dd>Training a small low-rank adapter instead of all the weights.</dd><dt>Distillation</dt><dd>Training a small model on a large model’s outputs for one task.</dd></dl></div></div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Specifications and tools checked in December 2026 (MCP 2026-07-28). <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>
