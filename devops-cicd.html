@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI/CD Pipelines</title>
+<meta name="claude:search" content="Deep dive: CI/CD pipelines with GitHub Actions. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="devops.html#cicd">← DevOps: CI/CD</a>
+<h1>Deep dive: CI/CD pipelines with GitHub Actions</h1>
+<p>How a GitHub Actions run is put together, how a deploy job gets cloud credentials without storing any secrets, and how to protect the pipeline itself from supply-chain attacks. The same ideas apply to GitLab CI, Jenkins and the rest.</p>
+<nav class="pills" aria-label="On this page"><a href="#ghaflow">Anatomy of a workflow run</a><a href="#ghaoidc">Deploying without stored secrets (OIDC)</a><a href="#supply">Securing the supply chain</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="ghaflow"><div class="wrap">
+<h2>Anatomy of a workflow run</h2>
+<p class="lede">Events trigger workflows, workflows contain jobs, and every job runs on a fresh machine. Caches, artifacts and environments connect them.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="ghaflow"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A push triggers ci.yml; a matrix test job restores a Maven cache, a build job uploads artifacts, and a deploy job waits for approval on the production environment."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="ghaoidc"><div class="wrap">
+<h2>Deploying without stored secrets (OIDC)</h2>
+<p class="lede">Instead of an AWS access key saved as a repository secret, the job proves who it is with a short-lived token from GitHub and trades it for temporary cloud credentials.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="ghaoidc"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The deploy job requests an OIDC token from GitHub, exchanges it with AWS STS, which checks the IAM role trust policy, and receives one-hour credentials to push to ECR and deploy."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="supply"><div class="wrap">
+<h2>Securing the supply chain</h2>
+<p class="lede">The pipeline is a target: it holds secrets and produces what runs in production. Pin what you run, record what you build, and verify before you deploy.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="supply"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A compromised action tag is avoided by pinning to a commit SHA; the build produces an SBOM and signed provenance, pushes a signed image, and an admission policy verifies it before it runs."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>A complete workflow for a Java service</h3><div class="codebox"><pre><code># .github/workflows/ci.yml   (replace each &lt;full-40-char-commit-sha&gt; with the real SHA of the release)
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions:            # least privilege by default
+  contents: read
+
+concurrency:            # cancel superseded runs on the same branch
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { java: [17, 21] }
+    steps:
+      - uses: actions/checkout@&lt;full-40-char-commit-sha&gt;   # v4.x
+      - uses: actions/setup-java@&lt;full-40-char-commit-sha&gt; # v4.x
+        with: { distribution: temurin, java-version: &quot;${{ matrix.java }}&quot;, cache: maven }
+      - run: ./mvnw -B verify
+
+  deploy:
+    needs: test
+    if: github.ref == &#x27;refs/heads/main&#x27;
+    runs-on: ubuntu-latest
+    environment: production          # required reviewers + scoped secrets
+    permissions:
+      contents: read
+      id-token: write                # allow OIDC
+    steps:
+      - uses: actions/checkout@&lt;full-40-char-commit-sha&gt;
+      - uses: aws-actions/configure-aws-credentials@&lt;full-40-char-commit-sha&gt; # v4.x
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/gh-deploy   # sample
+          aws-region: us-east-1
+      - run: ./deploy.sh ${{ github.sha }}</code></pre></div></div><div><h3>GitHub Actions vocabulary</h3><div class="tbl"><table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td>Workflow</td><td>A YAML file in <code>.github/workflows</code>, triggered by events</td></tr><tr><td>Job</td><td>A set of steps on one runner; jobs run in parallel unless linked with <code>needs</code></td></tr><tr><td>Step</td><td>A shell command (<code>run</code>) or a reusable action (<code>uses</code>)</td></tr><tr><td>Runner</td><td>The machine: GitHub-hosted (fresh VM) or self-hosted</td></tr><tr><td>Matrix</td><td>One job definition fanned out over values such as versions or OSes</td></tr><tr><td>Environment</td><td>A deployment target with protection rules and its own secrets</td></tr><tr><td>Reusable workflow</td><td>A workflow called by others with <code>workflow_call</code>; shares a pipeline across repositories</td></tr><tr><td>Artifact / cache</td><td>Artifact: files kept with a run. Cache: dependencies reused across runs by key</td></tr></tbody></table></div></div><div><h3>Pipeline hardening checklist</h3><ul><li>Set <code>permissions: contents: read</code> at the top; grant more per job only where needed.</li><li>Pin third-party actions to a full commit SHA, with the version in a comment; let Dependabot update the pins.</li><li>Use OIDC for cloud access; delete long-lived cloud keys from repository secrets.</li><li>Never run untrusted pull request code with secrets: be very careful with <code>pull_request_target</code>.</li><li>Do not put <code>${{ github.event.* }}</code> text straight into <code>run:</code> scripts; pass it through <code>env:</code> to avoid script injection.</li><li>Protect the default branch: required reviews and required status checks.</li><li>Use environments with required reviewers for production.</li><li>Scan dependencies, images and the repository for secrets on every pull request.</li></ul></div><div class="wide"><h3>CI/CD tools compared</h3><div class="tbl"><table><thead><tr><th>Tool</th><th>Where it runs</th><th>Pipeline file</th><th>Notes</th></tr></thead><tbody><tr><td>GitHub Actions</td><td>GitHub-hosted or self-hosted runners</td><td><code>.github/workflows/*.yml</code></td><td>Huge action marketplace; OIDC, environments, artifact attestations</td></tr><tr><td>GitLab CI/CD</td><td>GitLab runners</td><td><code>.gitlab-ci.yml</code></td><td>Built-in registry, security scanning and environments</td></tr><tr><td>Jenkins</td><td>Your servers</td><td><code>Jenkinsfile</code></td><td>Very flexible, plugin-based; you run and patch it</td></tr><tr><td>Azure Pipelines</td><td>Microsoft-hosted or self-hosted agents</td><td><code>azure-pipelines.yml</code></td><td>Strong for .NET and Azure</td></tr><tr><td>CircleCI, Buildkite</td><td>Hosted or hybrid</td><td>YAML</td><td>Fast, popular with larger engineering teams</td></tr></tbody></table></div></div><div><h3>Continuous integration, delivery and deployment</h3><div class="tbl"><table><thead><tr><th>Practice</th><th>What is automatic</th><th>Who decides to release</th></tr></thead><tbody><tr><td>Continuous integration</td><td>Build and test of every change, merged to main often</td><td>Not applicable</td></tr><tr><td>Continuous delivery</td><td>Everything up to a production-ready, deployed-to-staging artifact</td><td>A person presses the button</td></tr><tr><td>Continuous deployment</td><td>Everything, including production</td><td>The pipeline, when all checks pass</td></tr></tbody></table></div></div><div><h3>Keeping pipelines fast</h3><ul><li>Cache dependencies by lockfile hash; use Docker layer caching (BuildKit, <code>cache-from</code>).</li><li>Run quick checks (lint, unit tests) first and fail fast.</li><li>Split slow test suites across parallel jobs.</li><li>Use path filters so docs-only changes skip the build.</li><li>Cancel superseded runs with <code>concurrency</code>.</li><li>Track pipeline duration like any other metric: under ten minutes keeps people waiting for it rather than context-switching.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions">GitHub Docs: Security hardening for GitHub Actions</a></li><li><a href="https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/about-security-hardening-with-openid-connect">GitHub Docs: OpenID Connect</a></li><li><a href="https://docs.github.com/en/actions/reference/security/secure-use">GitHub Docs: Secure use reference (pinning actions)</a></li><li><a href="https://slsa.dev/">SLSA framework</a></li><li><a href="https://www.sigstore.dev/">Sigstore</a></li><li><a href="https://dora.dev/">DORA research</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Tool versions and practices checked in December 2026; sample names and values are marked. <a href="devops.html#cicd">DevOps: CI/CD</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

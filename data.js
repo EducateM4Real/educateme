@@ -1,5 +1,209 @@
 /* Diagram data for EducateMe explainers. See engine.js for the format. */
 window.DIAGRAMS={
+cicd:{
+ nodes:{push:{x:8,y:40,w:150,h:58,t:'git push',s:'PR or main'},build:{x:180,y:40,w:150,h:58,t:'Build',s:'compile, image'},test:{x:352,y:40,w:150,h:58,t:'Test',s:'unit, integration'},scan:{x:524,y:40,w:180,h:58,t:'Scan',s:'deps, image, secrets'},registry:{x:524,y:330,w:180,h:62,t:'Artifact registry',s:'image@sha256:…'},staging:{x:352,y:330,w:150,h:62,t:'Staging',s:'deployed automatically'},approve:{x:180,y:330,w:150,h:62,t:'Approval',s:'release gate'},prod:{x:8,y:330,w:150,h:62,t:'Production',s:'rolled out gradually'}},
+ steps:[
+ {ph:'From commit to production'},
+ {a:'push',b:'build',m:'workflow triggered',h:'A push starts the pipeline',p:'Continuous integration means every change is built and tested automatically. Pull requests run the same checks before anything merges.'},
+ {a:'build',b:'test',m:'build once',h:'Build one artifact',p:'Compile and package once, for example a container image tagged with the commit SHA. That same artifact is promoted through every environment; nothing is rebuilt later.'},
+ {a:'test',b:'scan',m:'tests pass',h:'Test, fastest first',p:'Run quick unit tests first so failures arrive in minutes, then slower integration tests. Flaky tests are bugs: they teach people to ignore red builds.'},
+ {a:'scan',b:'registry',m:'push image@sha256',h:'Scan, sign, publish',p:'Check dependencies and the image for known vulnerabilities, look for leaked secrets, then push the image, ideally signed and with an SBOM. Deploy by digest, not by a movable tag.'},
+ {a:'registry',b:'staging',m:'same digest',h:'Continuous delivery to staging',p:'The pipeline deploys automatically to a production-like environment and runs smoke tests against it.'},
+ {a:'staging',b:'approve',m:'smoke tests green',h:'A release gate',p:'Continuous delivery means every change is ready to release and a person decides when. Continuous deployment removes that step: green builds go straight to production.'},
+ {a:'approve',b:'prod',m:'promote',h:'Production, gradually',p:'Roll out with a canary or blue-green switch (next chapters). Teams track the DORA metrics here: deployment frequency, lead time for changes, change failure rate and time to restore service.'}
+ ]},
+iac:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Terraform'},{x:455,y:12,w:257,h:416,t:'Cloud'}],
+ nodes:{code:{x:8,y:190,w:150,h:62,t:'main.tf',s:'desired infrastructure'},state:{x:220,y:44,w:150,h:62,t:'State',s:'what exists, real IDs'},cli:{x:220,y:190,w:150,h:62,t:'plan / apply',s:'Terraform core'},lock:{x:220,y:330,w:150,h:62,t:'State lock',s:'one apply at a time'},provider:{x:470,y:120,w:190,h:62,t:'Provider (AWS)',s:'turns plans into API calls'},cloud:{x:470,y:290,w:190,h:62,t:'Real resources',s:'VPC, database, buckets'}},
+ steps:[
+ {ph:'terraform plan'},
+ {a:'code',b:'cli',m:'terraform plan',h:'Declare what you want',p:'HCL files describe resources and how they connect. terraform init downloads the providers and configures where the state lives.'},
+ {a:'cli',b:'lock',m:'acquire lock',h:'Lock the state',p:'With a shared remote backend, such as S3 with locking or HCP Terraform, a lock stops two people from applying at the same moment and corrupting the state.'},
+ {a:'cli',b:'state',m:'read last known state',h:'Read the state',p:'State maps each resource in your code (aws_db_instance.main) to the real object it manages (db-7XK2…). Without it Terraform cannot tell what it owns.'},
+ {a:'cli',b:'provider',m:'refresh: read reality',h:'Compare with reality',p:'The provider asks the cloud APIs for each resource’s current settings, which reveals any manual changes (drift).'},
+ {a:'provider',b:'cli',m:'+1 create, ~1 update',h:'The plan is a diff',p:'Terraform shows what it will create (+), change in place (~), replace (-/+) or destroy (-). Reviewing this output is the most important step.'},
+ {ph:'terraform apply'},
+ {a:'cli',b:'provider',m:'apply the saved plan',h:'Apply exactly what was reviewed',p:'terraform apply plan.tfplan executes the saved plan, so nothing changes between review and apply.'},
+ {a:'provider',b:'cloud',m:'CreateDBInstance …',h:'API calls in dependency order',p:'Terraform builds a dependency graph (the subnet before the database) and runs independent changes in parallel.'},
+ {a:'cli',b:'state',m:'write new state',h:'Record the result',p:'The new IDs and attributes are saved. State can contain secrets such as generated passwords, so encrypt and restrict it; the OpenTofu fork can encrypt state itself.'}
+ ]},
+gitops:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Git and the agent',end:1},{x:455,y:12,w:257,h:416,t:'Kubernetes'}],
+ nodes:{ci:{x:8,y:44,w:150,h:62,t:'App CI',s:'built image 1.5'},repo:{x:220,y:44,w:150,h:62,t:'Config repo',s:'manifests in Git'},argo:{x:220,y:240,w:150,h:62,t:'Argo CD',s:'reconcile loop'},cluster:{x:470,y:240,w:190,h:62,t:'Cluster',s:'live state'},human:{x:8,y:340,w:150,h:58,t:'kubectl edit',s:'a manual change'}},
+ steps:[
+ {ph:'Git is the source of truth'},
+ {a:'ci',b:'repo',m:'PR: 1.4 → 1.5',h:'Changes are pull requests',p:'CI does not touch the cluster. It proposes a change to the manifests in Git (or an image-updater bot does), so every deploy is reviewed, recorded and revertible.'},
+ {a:'repo',b:'argo',m:'new commit',h:'The agent watches Git',p:'Argo CD (or Flux) runs inside the cluster and pulls from Git on a webhook or a timer. CI never needs cluster credentials: a pull model, not a push.'},
+ {a:'argo',b:'cluster',m:'sync: apply the diff',h:'Sync',p:'It renders the manifests (plain YAML, Helm or Kustomize), compares them with what is running, and applies the difference.'},
+ {a:'cluster',b:'argo',m:'Synced, Healthy',h:'Health checks',p:'Argo CD reports both whether the cluster matches Git and whether the resources are healthy, for example all pods ready.'},
+ {ph:'Drift'},
+ {a:'human',b:'cluster',m:'scale --replicas=10',mark:{cluster:'warn'},h:'Someone changes the cluster by hand',p:'The live state no longer matches Git, and the app shows as OutOfSync.'},
+ {a:'argo',b:'cluster',m:'self-heal: back to Git',mark:{cluster:''},h:'Drift is reverted',p:'With selfHeal enabled the change is undone within minutes. To change production you change Git; to roll back you git revert.'}
+ ]},
+observ:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Pipeline'},{x:455,y:12,w:257,h:416,t:''}],
+ nodes:{app:{x:8,y:190,w:150,h:62,t:'checkout service',s:'OpenTelemetry SDK'},coll:{x:220,y:190,w:150,h:62,t:'OTel Collector',s:'receive, process, export'},metrics:{x:470,y:44,w:190,h:56,t:'Metrics',s:'Prometheus'},alert:{x:470,y:130,w:190,h:56,t:'Alerts → on-call',s:'SLO burn rate'},logs:{x:470,y:216,w:190,h:56,t:'Logs',s:'Loki, Elasticsearch'},traces:{x:470,y:302,w:190,h:56,t:'Traces',s:'Tempo, Jaeger'}},
+ steps:[
+ {ph:'Three signals, one pipeline'},
+ {a:'app',b:'coll',m:'OTLP: metrics, logs, spans',h:'Instrument once',p:'The OpenTelemetry SDK, or zero-code auto-instrumentation, emits all three signals in one protocol (OTLP), sharing context so logs carry the trace ID.'},
+ {a:'coll',b:'metrics',m:'http_requests_total',h:'Metrics: is something wrong?',p:'Cheap numbers over time: request rate, errors, duration. Prometheus 3 can ingest OTLP metrics directly.'},
+ {a:'coll',b:'logs',m:'level=error',h:'Logs: what happened?',p:'Structured events with detail. Expensive at volume, so sample or drop noise in the Collector.'},
+ {a:'coll',b:'traces',m:'spans for request 7f3a',h:'Traces: where?',p:'One request followed across every service, showing which hop was slow or failed.'},
+ {a:'metrics',b:'alert',m:'error budget burning fast',h:'Alert on symptoms users feel',p:'Page people when the service-level objective is at risk, not for every high CPU reading. The deep dive covers error budgets and burn rates.'},
+ {a:'logs',b:'traces',m:'same trace_id',h:'Signals link together',p:'Exemplars link a metric spike to a sample trace, and the trace ID links that trace to its log lines, so on-call can go from alert to cause in a few clicks.'}
+ ]},
+ghaflow:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Workflow'},{x:455,y:12,w:257,h:416,t:''}],
+ init:{},
+ nodes:{event:{x:8,y:190,w:150,h:62,t:'Event',s:'push, pull_request'},cache:{x:220,y:44,w:150,h:58,t:'Cache',s:'~/.m2 by pom hash'},wf:{x:220,y:190,w:150,h:62,t:'ci.yml',s:'.github/workflows'},art:{x:220,y:330,w:150,h:58,t:'Artifacts',s:'jar, test reports'},job1:{x:470,y:44,w:190,h:56,t:'job: test',s:'matrix: Java 17, 21'},job2:{x:470,y:130,w:190,h:56,t:'job: build',s:'needs: test'},job3:{x:470,y:216,w:190,h:56,t:'job: deploy',s:'needs: build'},env:{x:470,y:302,w:190,h:56,t:'Environment',s:'reviewers + secrets'}},
+ steps:[
+ {ph:'Anatomy of a GitHub Actions run'},
+ {a:'event',b:'wf',m:'push to main',h:'Events trigger workflows',p:'on: push, pull_request, schedule, workflow_dispatch and more, filtered by branch or changed paths.'},
+ {a:'wf',b:'job1',m:'runs-on: ubuntu-latest',h:'Jobs run on fresh runners',p:'Each job gets a clean virtual machine. Jobs run in parallel unless linked with needs:, and a matrix fans one job out, here once per Java version.'},
+ {a:'job1',b:'cache',m:'restore by pom.xml hash',h:'Cache dependencies',p:'actions/cache (or setup-java’s cache option) restores ~/.m2 when the key, a hash of pom.xml, matches. A changed pom.xml means a fresh download.'},
+ {a:'job1',b:'job2',m:'needs: test',h:'needs: sets the order',p:'build waits for every test matrix leg to pass.'},
+ {a:'job2',b:'art',m:'upload jar + reports',h:'Artifacts move files between jobs',p:'Runners share nothing, so jobs pass files with upload-artifact and download-artifact; test reports stay attached to the run.'},
+ {a:'job2',b:'job3',m:'needs: build',h:'The deploy job',p:'Only runs on main, never on pull requests from forks.'},
+ {a:'job3',b:'env',m:'environment: production',mark:{env:'warn'},h:'Environments gate deployments',p:'Required reviewers, wait timers and branch rules. The environment’s secrets are released to the job only after approval.'},
+ {a:'env',b:'job3',m:'approved',mark:{env:''},h:'Approved: deploy',p:'The job resumes with production credentials, ideally short-lived ones from OIDC (next diagram).'}
+ ]},
+ghaoidc:{
+ zones:[{x:205,y:12,w:180,h:416,t:'GitHub'},{x:455,y:12,w:257,h:416,t:'AWS account'}],
+ nodes:{job:{x:8,y:190,w:150,h:62,t:'Deploy job',s:'id-token: write'},gh:{x:220,y:44,w:150,h:62,t:'GitHub OIDC',s:'signs short-lived JWTs'},sts:{x:470,y:44,w:190,h:62,t:'AWS STS',s:'AssumeRoleWithWebIdentity'},iam:{x:470,y:190,w:190,h:62,t:'IAM role trust policy',s:'only this repo + env'},aws:{x:470,y:330,w:190,h:62,t:'ECR, EKS, S3',s:'what the role may touch'}},
+ steps:[
+ {ph:'Deploying without stored cloud secrets'},
+ {a:'job',b:'gh',m:'request ID token',h:'Ask GitHub for an identity',p:'With permissions: id-token: write, the job can request a token whose audience is the cloud provider.'},
+ {a:'gh',b:'job',m:'JWT: repo + environment',h:'A signed, short-lived JWT',p:'Its claims say exactly which repository, branch or environment, and workflow is running.'},
+ {a:'job',b:'sts',m:'exchange the JWT',h:'Trade it with the cloud',p:'aws-actions/configure-aws-credentials sends the token to AWS STS and asks to assume a role.'},
+ {a:'sts',b:'iam',m:'check trust conditions',h:'The cloud verifies',p:'AWS checks the signature against GitHub’s public keys and the role’s trust policy, for example that sub equals repo:org/app:environment:production. A fork or another branch is refused.'},
+ {a:'sts',b:'job',m:'temporary credentials, 1 h',h:'Short-lived credentials',p:'Nothing long-lived exists to leak from logs or a compromised action. Azure and Google Cloud offer the same through workload identity federation.'},
+ {a:'job',b:'aws',m:'push image, deploy',h:'Least privilege',p:'The role grants only what this deploy needs, such as pushing to one ECR repository and updating one cluster.'}
+ ]},
+supply:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Build'},{x:455,y:12,w:257,h:416,t:'Publish and run'}],
+ init:{att:'off'},
+ nodes:{src:{x:8,y:190,w:150,h:62,t:'Source',s:'reviewed commit'},sbom:{x:220,y:44,w:150,h:62,t:'SBOM',s:'what is inside'},build:{x:220,y:190,w:150,h:62,t:'CI build',s:'pinned actions'},prov:{x:220,y:330,w:150,h:62,t:'Provenance',s:'who built it, how'},att:{x:470,y:44,w:190,h:62,t:'Compromised action',s:'tag moved to malware'},reg:{x:470,y:190,w:190,h:62,t:'Registry',s:'image + signature'},adm:{x:470,y:330,w:190,h:62,t:'Admission policy',s:'verify before running'}},
+ steps:[
+ {ph:'Securing the software supply chain'},
+ {a:'att',b:'build',m:'uses: …@v4 now malicious',mark:{att:'bad'},h:'The risk: mutable tags',p:'In 2025 and 2026 attackers rewrote version tags of popular actions (tj-actions, then Trivy’s action), so every workflow using @v4 ran their code and leaked secrets. A tag is a pointer anyone with write access can move.'},
+ {a:'src',b:'build',m:'uses: …@<full SHA>',mark:{att:'off'},h:'Pin every action to a commit SHA',p:'A full commit SHA cannot be moved. GitHub can enforce SHA pinning by policy, workflow lockfiles reached general availability in October 2026, and Dependabot keeps the pins current.'},
+ {a:'build',b:'sbom',m:'generate SBOM',h:'Record what is inside',p:'A software bill of materials (SPDX or CycloneDX) lists every package in the image, so when a new CVE drops you can find affected images in minutes.'},
+ {a:'build',b:'prov',m:'signed provenance',h:'Record how it was built',p:'A provenance attestation (the SLSA format) records the source commit, the builder and the workflow, signed with Sigstore or GitHub artifact attestations.'},
+ {a:'build',b:'reg',m:'push image + signature',h:'Sign the image',p:'The signature and attestations are stored next to the image in the registry.'},
+ {a:'reg',b:'adm',m:'verify signature + provenance',h:'Verify before it runs',p:'An admission controller (Kyverno, Sigstore policy-controller) only admits images signed by your pipeline from your repository. A tampered or unknown image is refused.'}
+ ]},
+tfstate:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Terraform'},{x:455,y:12,w:257,h:416,t:'AWS account'}],
+ nodes:{code:{x:8,y:190,w:150,h:62,t:'main.tf',s:'what you want'},state:{x:220,y:44,w:150,h:62,t:'State',s:'what TF manages'},plan:{x:220,y:190,w:150,h:62,t:'terraform plan',s:'compares all three'},imp:{x:220,y:330,w:150,h:62,t:'import block',s:'adopt existing'},console:{x:470,y:44,w:190,h:62,t:'Console click',s:'a manual change'},cloud:{x:470,y:190,w:190,h:62,t:'Real resources',s:'what actually exists'},legacy:{x:470,y:330,w:190,h:62,t:'Old S3 bucket',s:'made by hand in 2019'}},
+ steps:[
+ {ph:'Three views of the same infrastructure'},
+ {a:'code',b:'plan',m:'desired',h:'Code: what you want',p:'The configuration is the target.'},
+ {a:'state',b:'plan',m:'recorded',h:'State: what Terraform thinks exists',p:'A map from resource addresses to real IDs and their last known attributes.'},
+ {a:'cloud',b:'plan',m:'actual (refresh)',h:'Reality: what actually exists',p:'Every plan reads the real resources first.'},
+ {ph:'Drift'},
+ {a:'console',b:'cloud',m:'instance size changed by hand',mark:{cloud:'warn'},h:'Someone edits production in the console',p:'Reality now differs from both code and state.'},
+ {a:'plan',b:'cloud',m:'~ update in place: revert',mark:{cloud:''},h:'The next plan exposes the drift',p:'Terraform proposes setting it back. Either accept that or update the code to match. Scheduled drift detection runs terraform plan -detailed-exitcode, where exit code 2 means changes are pending.'},
+ {ph:'Adopting existing resources'},
+ {a:'imp',b:'legacy',m:'import { id = "logs-2019" }',h:'Import blocks',p:'Declare an import block pointing at the existing resource; the plan shows the import and apply records it in state. terraform plan -generate-config-out=generated.tf can draft the matching HCL.'},
+ {a:'legacy',b:'cloud',m:'managed from now on',mark:{state:'lead'},h:'Managed like everything else',p:'From the next plan on, changes to the bucket go through code review. moved and removed blocks handle renames and letting go of resources without destroying them.'}
+ ]},
+tfmodules:{
+ zones:[{x:455,y:90,w:257,h:338,t:'Separate state'}],
+ nodes:{module:{x:8,y:30,w:170,h:58,t:'modules/network',s:'reusable, versioned'},dev:{x:220,y:130,w:150,h:58,t:'envs/dev',s:'small, cheap'},stg:{x:220,y:230,w:150,h:58,t:'envs/staging',s:'prod-like'},prod:{x:220,y:330,w:150,h:58,t:'envs/prod',s:'large, protected'},sdev:{x:470,y:130,w:190,h:58,t:'dev state',s:'dev account'},sstg:{x:470,y:230,w:190,h:58,t:'staging state',s:'staging account'},sprod:{x:470,y:330,w:190,h:58,t:'prod state',s:'prod account'}},
+ steps:[
+ {ph:'One module, many environments'},
+ {a:'dev',b:'module',m:'calls the module',h:'Modules are reusable folders',p:'A module takes variables and returns outputs. Each environment calls the same module with its own inputs, so dev and prod are built the same way.'},
+ {a:'stg',b:'module',m:'its own inputs',h:'Different inputs per environment',p:'Sizes, counts and address ranges differ; the structure does not.'},
+ {a:'prod',b:'module',m:'pinned: v2.3.0',h:'Pin module versions',p:'Reference modules by Git tag or registry version so a module change reaches prod only when you bump it there, after it has run in dev and staging.'},
+ {a:'dev',b:'sdev',m:'own backend key',h:'Separate state per environment',p:'Separate state, ideally separate cloud accounts, limits the blast radius: a mistake in dev cannot plan a change to prod.'},
+ {a:'stg',b:'sstg',m:'promote after dev',h:'Promote, don’t copy',p:'The same module version moves dev → staging → prod.'},
+ {a:'prod',b:'sprod',m:'apply after approval',mark:{sprod:'lead'},h:'Protect production',p:'CI posts the prod plan on the pull request and applies only after approval. lifecycle { prevent_destroy = true } guards resources such as databases from accidental deletion.'}
+ ]},
+tfpipeline:{
+ zones:[{x:205,y:12,w:180,h:416,t:'CI checks'},{x:455,y:12,w:257,h:416,t:'People'}],
+ nodes:{pr:{x:8,y:190,w:150,h:62,t:'Pull request',s:'changes main.tf'},policy:{x:220,y:44,w:150,h:62,t:'Policy checks',s:'OPA, Checkov, tflint'},ci:{x:220,y:190,w:150,h:62,t:'CI: plan',s:'fmt, validate, plan'},cost:{x:220,y:330,w:150,h:62,t:'Cost estimate',s:'e.g. Infracost'},review:{x:470,y:190,w:190,h:62,t:'Reviewer',s:'reads the plan'},apply:{x:470,y:330,w:190,h:62,t:'Apply on merge',s:'CI role via OIDC'}},
+ steps:[
+ {ph:'Infrastructure changes like code changes'},
+ {a:'pr',b:'ci',m:'pull request opened',h:'Every change starts as a PR',p:'Nobody runs terraform apply from a laptop against production.'},
+ {a:'ci',b:'policy',m:'plan as JSON',h:'Policy as code',p:'Rules run against the plan: no public buckets, required tags, allowed regions and instance types. Misconfiguration scanners such as Checkov, tflint or Trivy catch the common mistakes.'},
+ {a:'ci',b:'cost',m:'plan as JSON',h:'Know the cost before merging',p:'A comment such as "+$412 per month" appears on the pull request.'},
+ {a:'ci',b:'review',m:'plan posted as a comment',h:'Review the plan, not only the code',p:'A one-line code change can replace a database. The plan output shows exactly that, so reviewers read it.'},
+ {a:'review',b:'apply',m:'approve and merge',h:'Apply the reviewed plan',p:'CI applies the saved plan from the same commit, using short-lived credentials from OIDC for a role only the pipeline can assume. Tools like Atlantis, HCP Terraform or Spacelift package this workflow.'}
+ ]},
+strategies:{
+ zones:[{x:455,y:12,w:257,h:416,t:'Versions running'}],
+ init:{green:'off'},
+ nodes:{users:{x:8,y:190,w:150,h:62,t:'Users',s:'all traffic'},lb:{x:220,y:190,w:150,h:62,t:'Load balancer',s:'or service mesh'},metrics:{x:220,y:330,w:150,h:62,t:'Metrics',s:'errors, p99 latency'},blue:{x:470,y:44,w:190,h:62,t:'Blue: v1.4',s:'current version'},green:{x:470,y:190,w:190,h:62,t:'Green: v1.5',s:'new version'}},
+ steps:[
+ {ph:'Blue-green'},
+ {a:'users',b:'lb',m:'all traffic',h:'Two complete environments',p:'Blue runs the current version; green is an identical environment for the new one.'},
+ {a:'lb',b:'blue',m:'100%',h:'Blue serves everyone',p:'Users see no change while green is prepared.'},
+ {a:'lb',b:'green',m:'0%: deploy and test v1.5',mark:{green:''},h:'Deploy green alongside',p:'Smoke-test green privately before any user reaches it.'},
+ {a:'lb',b:'green',m:'switch: 100%',mark:{blue:'off'},h:'Flip all traffic at once',p:'Rollback is flipping back. The cost is double capacity during the switch, and the database must work with both versions at once.'},
+ {ph:'Canary'},
+ {a:'lb',b:'green',m:'5% of traffic',mark:{blue:'',green:'warn'},h:'A small slice first',p:'Most users stay on v1.4; a few get v1.5.'},
+ {a:'green',b:'metrics',m:'error rate, latency',h:'Compare with the stable version',p:'Automated analysis (Argo Rollouts, Flagger) compares the canary’s metrics with the stable version’s over each step.'},
+ {a:'metrics',b:'lb',m:'healthy: 25% → 50% → 100%',mark:{green:''},h:'Step up, or abort automatically',p:'If errors rise, traffic returns to the stable version on its own. Only the canary’s slice of users was ever affected.'}
+ ]},
+flags:{
+ zones:[{x:455,y:12,w:257,h:416,t:'Who sees what'}],
+ nodes:{code:{x:8,y:190,w:150,h:62,t:'Deployed v1.5',s:'new code behind flag'},svc:{x:220,y:44,w:150,h:62,t:'Flag service',s:'rules + targeting'},sdk:{x:220,y:190,w:150,h:62,t:'Flag SDK',s:'evaluates locally'},internal:{x:470,y:44,w:190,h:62,t:'Employees',s:'flag on'},beta:{x:470,y:190,w:190,h:62,t:'5% of customers',s:'gradual rollout'},rest:{x:470,y:330,w:190,h:62,t:'Everyone else',s:'old checkout'}},
+ steps:[
+ {ph:'Deploying is not releasing'},
+ {a:'svc',b:'sdk',m:'rules streamed',h:'Ship the code dark',p:'The new checkout is already in production, switched off. A flag service (LaunchDarkly, Unleash, flagd) pushes rules to an SDK in each app.'},
+ {a:'code',b:'sdk',m:'isEnabled("new-checkout", user)',h:'Evaluate per request',p:'The SDK decides locally in microseconds; no network call per check. OpenFeature is the CNCF vendor-neutral API for this.'},
+ {a:'sdk',b:'internal',m:'on',h:'Try it internally first',p:'Staff use the new flow in real production conditions.'},
+ {a:'sdk',b:'beta',m:'on for 5%',h:'Percentage rollouts',p:'Hashing the user ID keeps each user’s experience consistent from request to request as the percentage grows.'},
+ {a:'sdk',b:'rest',m:'off',h:'A kill switch',p:'If something goes wrong, turn the flag off in seconds, with no deploy or rollback. Delete flags once fully rolled out; old flags become hidden complexity.'}
+ ]},
+dbmigrate:{
+ zones:[{x:455,y:12,w:257,h:416,t:'Schema migrations'}],
+ nodes:{v1:{x:8,y:44,w:150,h:62,t:'App v1',s:'uses name'},v2:{x:8,y:190,w:150,h:62,t:'App v2',s:'writes both'},v3:{x:8,y:330,w:150,h:62,t:'App v3',s:'new columns only'},db:{x:220,y:190,w:150,h:62,t:'customers table',s:'live database'},m1:{x:470,y:44,w:190,h:62,t:'1. Expand',s:'add first, last'},m2:{x:470,y:190,w:190,h:62,t:'2. Backfill',s:'copy name → first, last'},m3:{x:470,y:330,w:190,h:62,t:'3. Contract',s:'drop name'}},
+ steps:[
+ {ph:'Changing a schema with zero downtime'},
+ {a:'m1',b:'db',m:'ADD COLUMN first_name, last_name',h:'Expand: only add',p:'New columns are nullable and nothing is removed, so v1, still running, keeps working.'},
+ {a:'v2',b:'db',m:'write name AND first/last',h:'Deploy code that writes both',p:'During a rolling update v1 and v2 run side by side, so every row stays valid for both.'},
+ {a:'m2',b:'db',m:'backfill in batches',h:'Backfill old rows',p:'Copy existing data in small batches to avoid long locks.'},
+ {a:'v3',b:'db',m:'read and write new columns',h:'Switch reads',p:'Once every row is backfilled, v3 stops touching the old column.'},
+ {a:'m3',b:'db',m:'DROP COLUMN name',h:'Contract, later',p:'Only after no running version uses it. Every step can be rolled back on its own. Migration tools such as Flyway and Liquibase version these scripts with the app.'}
+ ]},
+tracing:{
+ zones:[{x:205,y:12,w:180,h:290,t:'Services',end:1},{x:455,y:12,w:257,h:290,t:'Downstream'}],
+ nodes:{user:{x:8,y:44,w:150,h:62,t:'Browser',s:'POST /checkout'},gw:{x:220,y:44,w:150,h:62,t:'API gateway',s:'span A: root'},checkout:{x:220,y:190,w:150,h:62,t:'checkout',s:'span B'},pay:{x:470,y:44,w:190,h:62,t:'payments',s:'span C: 1.8 s'},inv:{x:470,y:190,w:190,h:62,t:'inventory',s:'span D: 40 ms'},coll:{x:220,y:340,w:150,h:58,t:'Collector',s:'tail sampling'},backend:{x:470,y:340,w:190,h:58,t:'Trace backend',s:'Tempo, Jaeger'}},
+ steps:[
+ {ph:'Following one request across services'},
+ {a:'user',b:'gw',m:'POST /checkout',h:'A trace begins',p:'The gateway creates trace ID 4bf9… and a root span recording start time, duration and attributes.'},
+ {a:'gw',b:'checkout',m:'traceparent: 00-4bf9…-a1-01',h:'Context travels in a header',p:'The W3C traceparent header carries the trace ID and the caller’s span ID to the next service. OpenTelemetry instrumentation adds and reads it automatically.'},
+ {a:'checkout',b:'pay',m:'traceparent: 00-4bf9…-b2-01',h:'Each hop adds a child span',p:'Same trace ID, new parent span ID. Message queues carry the context in message headers.'},
+ {a:'checkout',b:'inv',m:'same trace ID',h:'Calls in parallel show as siblings',p:'The trace becomes a tree of timed spans.'},
+ {a:'checkout',b:'coll',m:'spans (OTLP), batched',also:[['pay','coll','']],h:'Spans are exported in the background',p:'Each service sends its spans asynchronously. Head sampling decides at the start (keep 10%); tail sampling in the Collector waits for the whole trace and keeps every error and slow request.'},
+ {a:'coll',b:'backend',m:'assembled trace',h:'One waterfall view',p:'Payments took 1.8 of the 2.1 seconds: that is where to look. Log lines carrying trace_id 4bf9… show what payments was doing.'}
+ ]},
+slo:{
+ zones:[{x:455,y:12,w:257,h:416,t:'Alerting'}],
+ nodes:{sli:{x:8,y:190,w:150,h:62,t:'SLI',s:'good ÷ total requests'},slo:{x:220,y:44,w:150,h:62,t:'SLO',s:'99.9% over 30 days'},budget:{x:220,y:190,w:150,h:62,t:'Error budget',s:'43 min per 30 days'},oncall:{x:220,y:330,w:150,h:62,t:'On-call',s:'acknowledge, mitigate'},fast:{x:470,y:44,w:190,h:62,t:'Fast burn',s:'14.4× for 1 h: page'},slow:{x:470,y:190,w:190,h:62,t:'Slow burn',s:'1× for 3 days: ticket'},freeze:{x:470,y:330,w:190,h:62,t:'Budget spent',s:'reliability first'}},
+ steps:[
+ {ph:'Alerting on what users feel'},
+ {a:'sli',b:'slo',m:'successful ÷ total',h:'Measure what users experience',p:'A service level indicator is a ratio of good events: for example requests that succeed and finish in under 300 ms.'},
+ {a:'slo',b:'budget',m:'0.1% may fail',h:'The error budget',p:'99.9% over 30 days leaves 0.1% of requests, about 43 minutes of full downtime, that may fail. Aiming for 100% would freeze all change.'},
+ {a:'budget',b:'fast',m:'burning 14.4× too fast',mark:{fast:'bad'},h:'A fast burn pages someone',p:'At 14.4 times the sustainable rate, 2% of the monthly budget goes in one hour. Burn-rate alerts over a long and a short window catch real problems quickly without paging for blips.'},
+ {a:'fast',b:'oncall',m:'page',h:'On-call responds',p:'Acknowledge, mitigate first (roll back, turn off a flag, shed load), investigate after. Larger incidents get an incident commander and a status page update.'},
+ {a:'budget',b:'slow',m:'burning 1× for 3 days',mark:{fast:'',slow:'warn'},h:'A slow burn opens a ticket',p:'Steady low-level errors that would exhaust the budget by month end get fixed in working hours, without waking anyone.'},
+ {a:'budget',b:'freeze',m:'budget exhausted',mark:{slow:'',freeze:'bad'},h:'Spend the budget deliberately',p:'When it runs out, the team prioritises reliability work over features until it recovers. Each incident ends with a blameless postmortem and follow-up actions.'}
+ ]},
+incident:{
+ zones:[{x:455,y:12,w:257,h:416,t:''}],
+ nodes:{alert:{x:8,y:190,w:150,h:62,t:'Alert fires',s:'checkout SLO burn'},status:{x:220,y:44,w:150,h:62,t:'Status page',s:'tell customers'},oncall:{x:220,y:190,w:150,h:62,t:'On-call engineer',s:'incident lead'},pm:{x:220,y:330,w:150,h:62,t:'Postmortem',s:'blameless'},dash:{x:470,y:44,w:190,h:56,t:'Dashboard',s:'rate, errors, duration'},trace:{x:470,y:130,w:190,h:56,t:'Exemplar trace',s:'one failing request'},deploys:{x:470,y:216,w:190,h:56,t:'Recent changes',s:'v1.5 deployed 14:02'},rollback:{x:470,y:302,w:190,h:56,t:'Rollback',s:'or flag off'}},
+ steps:[
+ {ph:'An incident, start to finish'},
+ {a:'alert',b:'oncall',m:'page: checkout errors',h:'Reach the right person',p:'The alert links to a runbook and the relevant dashboard. Acknowledge it so others know someone is on it.'},
+ {a:'oncall',b:'dash',m:'what changed, and when?',h:'Start from the symptoms',p:'Errors on checkout jumped at 14:03; latency is normal; only the payment path is affected.'},
+ {a:'dash',b:'trace',m:'open an exemplar',h:'Drill into one bad request',p:'The trace shows payments returning 500 with "unknown field currency".'},
+ {a:'oncall',b:'deploys',m:'correlate with changes',h:'Most incidents follow a change',p:'v1.5 of checkout went out at 14:02, one minute before the errors began.'},
+ {a:'oncall',b:'rollback',m:'roll back to v1.4',h:'Mitigate before diagnosing',p:'Restore service first; the full root cause can wait until users are no longer affected. Errors drop within minutes.'},
+ {a:'oncall',b:'status',m:'investigating → resolved',h:'Communicate as you go',p:'Regular, honest updates to customers and stakeholders, even when there is little news.'},
+ {a:'oncall',b:'pm',m:'timeline, causes, actions',h:'A blameless postmortem',p:'What happened, why the safeguards missed it (no contract test between checkout and payments), and concrete follow-ups with owners. Blame people and they stop reporting problems.'}
+ ]},
 vdom:{
  zones:[{x:205,y:12,w:180,h:416,t:'In memory (cheap)'},{x:455,y:12,w:257,h:416,t:'Browser'}],
  nodes:{state:{x:8,y:190,w:150,h:62,t:'State change',s:'qty: 3 → 4'},newv:{x:220,y:60,w:150,h:62,t:'New virtual tree',s:'plain JS objects'},oldv:{x:220,y:320,w:150,h:62,t:'Previous tree',s:'from last render'},dom:{x:470,y:44,w:190,h:62,t:'Real DOM',s:'expensive to change'},diff:{x:470,y:190,w:190,h:62,t:'Diff',s:'compare node by node'}},

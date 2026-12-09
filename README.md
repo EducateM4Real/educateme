@@ -8,6 +8,11 @@ Animated diagrams that follow one request at a time through common systems.
   - `frontend-lifecycle.html`: how React and Angular render: the virtual DOM, React's render and effect order, Angular's lifecycle hook order
   - `typescript-deep.html`: TypeScript narrowing and exhaustiveness, and validating outside data at the boundary (unknown + Zod)
 - `git.html`: Git series: what a commit really is, branches with merge and rebase, remotes with fetch, pull and push
+- `devops.html`: DevOps series: CI/CD pipelines, Infrastructure as Code with Terraform, deployments and GitOps, observability
+  - `devops-cicd.html`: a GitHub Actions run, secretless deploys with OIDC, supply-chain security
+  - `devops-iac.html`: Terraform state and drift, modules and environments, Terraform in pull requests
+  - `devops-deploy.html`: blue-green and canary, feature flags, zero-downtime schema migrations
+  - `devops-observability.html`: distributed tracing, SLOs and burn-rate alerts, incident response
 - `databases.html`: a six-chapter database series, from basics to scale
   1. Tables, keys and joins
   2. Indexes: from scan to seek
@@ -48,4 +53,4 @@ Open any HTML file in a browser. There is no build step and no dependencies apar
 
 ## Tools
 
-The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.
+The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`, `devops-*.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.

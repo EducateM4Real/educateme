@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observability</title>
+<meta name="claude:search" content="Deep dive: tracing, SLOs and incidents. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="devops.html#observ">← DevOps: Observability</a>
+<h1>Deep dive: tracing, SLOs and incidents</h1>
+<p>How a trace follows one request through many services, how service level objectives and error budgets turn monitoring into a small number of meaningful alerts, and how a team uses all of it during an incident.</p>
+<nav class="pills" aria-label="On this page"><a href="#tracing">Distributed tracing</a><a href="#slo">SLOs, error budgets and burn rates</a><a href="#incident">An incident, start to finish</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="tracing"><div class="wrap">
+<h2>Distributed tracing</h2>
+<p class="lede">Each service records a span and passes the trace context to the next in a header. Put together, the spans show exactly where time went.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="tracing"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A checkout request passes through a gateway, the checkout service, payments and inventory with a traceparent header; spans are exported to a Collector that tail-samples and sends the assembled trace to the backend."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="slo"><div class="wrap">
+<h2>SLOs, error budgets and burn rates</h2>
+<p class="lede">Decide how reliable the service must be, measure it from the user’s side, and alert on how fast you are using up the allowed failures.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="slo"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An SLI feeds a 99.9% SLO, giving an error budget of 43 minutes a month; a fast burn pages on-call, a slow burn opens a ticket, and an exhausted budget shifts work to reliability."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="incident"><div class="wrap">
+<h2>An incident, start to finish</h2>
+<p class="lede">Telemetry earns its keep here: from a page to the cause and a fix, then lessons learned.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="incident"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An alert pages the on-call engineer, who checks the dashboard, opens an exemplar trace, correlates with a recent deploy, rolls back, updates the status page and writes a blameless postmortem."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Metrics, logs, traces and profiles</h3><div class="tbl"><table><thead><tr><th>Signal</th><th>Answers</th><th>Cost</th><th>Typical tools</th></tr></thead><tbody><tr><td>Metrics</td><td>Is something wrong? How much, since when?</td><td>Low; watch label cardinality</td><td>Prometheus, Mimir, Datadog, CloudWatch</td></tr><tr><td>Logs</td><td>What exactly happened in this request?</td><td>High at volume</td><td>Loki, Elasticsearch/OpenSearch, Splunk</td></tr><tr><td>Traces</td><td>Where in the system is the time or the error?</td><td>Medium; sample</td><td>Tempo, Jaeger, Zipkin, X-Ray</td></tr><tr><td>Profiles</td><td>Which code uses the CPU or memory?</td><td>Low with continuous profilers</td><td>Pyroscope, Parca; OTel profiles signal in alpha</td></tr></tbody></table></div></div><div><h3>Collector configuration</h3><div class="codebox"><pre><code># otel-collector.yaml
+receivers:
+  otlp:
+    protocols: { grpc: {}, http: {} }
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_percentage: 80 }
+  batch: {}
+  tail_sampling:
+    policies:
+      - { name: errors, type: status_code, status_code: { status_codes: [ERROR] } }
+      - { name: slow,   type: latency,     latency: { threshold_ms: 1000 } }
+      - { name: some,   type: probabilistic, probabilistic: { sampling_percentage: 10 } }
+
+exporters:
+  otlphttp/prometheus: { endpoint: http://prometheus:9090/api/v1/otlp }
+  otlphttp/tempo:      { endpoint: http://tempo:4318 }
+  otlphttp/loki:       { endpoint: http://loki:3100/otlp }
+
+service:
+  pipelines:
+    metrics: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlphttp/prometheus] }
+    traces:  { receivers: [otlp], processors: [memory_limiter, tail_sampling, batch], exporters: [otlphttp/tempo] }
+    logs:    { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlphttp/loki] }</code></pre></div></div><div><h3>Zero-code instrumentation for Java</h3><div class="codebox"><pre><code># Attach the OpenTelemetry Java agent; HTTP, JDBC, Kafka and more are traced automatically
+java -javaagent:opentelemetry-javaagent.jar \
+     -Dotel.service.name=checkout \
+     -Dotel.exporter.otlp.endpoint=http://otel-collector:4318 \
+     -jar app.jar</code></pre></div><p>Similar agents or auto-instrumentation exist for .NET, Python, Node.js and Go (eBPF). The Kubernetes OpenTelemetry Operator can inject them into pods.</p></div><div><h3>Availability targets and their budgets</h3><div class="tbl"><table><thead><tr><th>SLO</th><th>Allowed failure per 30 days</th><th>Per year</th></tr></thead><tbody><tr><td>99%</td><td>7 h 12 min</td><td>3.65 days</td></tr><tr><td>99.5%</td><td>3 h 36 min</td><td>1.8 days</td></tr><tr><td>99.9%</td><td>43 min</td><td>8.8 h</td></tr><tr><td>99.95%</td><td>22 min</td><td>4.4 h</td></tr><tr><td>99.99%</td><td>4.3 min</td><td>53 min</td></tr></tbody></table></div></div><div><h3>Multi-window burn-rate alerts</h3><div class="tbl"><table><thead><tr><th>Severity</th><th>Burn rate</th><th>Long window</th><th>Short window</th><th>Budget used</th></tr></thead><tbody><tr><td>Page</td><td>14.4×</td><td>1 h</td><td>5 min</td><td>2% in 1 hour</td></tr><tr><td>Page</td><td>6×</td><td>6 h</td><td>30 min</td><td>5% in 6 hours</td></tr><tr><td>Ticket</td><td>1×</td><td>3 days</td><td>6 h</td><td>10% in 3 days</td></tr></tbody></table></div><p>Both windows must exceed the threshold, so the alert fires quickly and clears quickly. Values from the Google SRE Workbook.</p></div><div class="wide"><h3>PromQL you will use</h3><div class="codebox"><pre><code># Request rate per service
+sum by (service) (rate(http_server_request_duration_seconds_count[5m]))
+
+# Error ratio (5xx share)
+sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~&quot;5..&quot;}[5m]))
+  / sum(rate(http_server_request_duration_seconds_count[5m]))
+
+# 99th percentile latency
+histogram_quantile(0.99,
+  sum by (le) (rate(http_server_request_duration_seconds_bucket[5m])))</code></pre></div></div><div><h3>Good alerts, healthy on-call</h3><ul><li>Page only for user-visible symptoms that need a human now; everything else is a ticket or a dashboard.</li><li>Every page links to a runbook and a dashboard.</li><li>If an alert fired and nobody needed to act, fix or delete the alert.</li><li>Keep metric labels bounded: never user IDs, request IDs or raw URLs.</li><li>Put the trace ID in every log line, and use exemplars to link metrics to traces.</li></ul></div><div><h3>Incident roles and postmortems</h3><ul><li><b>Incident commander</b>: coordinates, decides, does not debug.</li><li><b>Operations lead</b>: hands on keyboard, mitigates.</li><li><b>Communications lead</b>: status page and stakeholder updates.</li><li>Postmortem: timeline, impact, contributing causes, what went well, action items with owners and dates.</li><li>Blameless: ask what made the mistake easy to make, not who made it.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://opentelemetry.io/docs/">OpenTelemetry documentation</a></li><li><a href="https://www.cncf.io/projects/opentelemetry/">CNCF project page: OpenTelemetry</a></li><li><a href="https://www.w3.org/TR/trace-context/">W3C Trace Context</a></li><li><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE Workbook: Alerting on SLOs</a></li><li><a href="https://prometheus.io/blog/2024/11/14/prometheus-3-0/">Prometheus 3.0 announcement</a></li><li><a href="https://sre.google/sre-book/postmortem-culture/">Google SRE Book: Postmortem culture</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Tool versions and practices checked in December 2026; sample names and values are marked. <a href="devops.html#observ">DevOps: Observability</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevOps</title>
+<meta name="claude:search" content="An animated explainer series on DevOps: CI/CD pipelines, infrastructure as code with Terraform, deployments and GitOps, and observability with OpenTelemetry and SLOs. Each chapter is a diagram with clickable steps and links to a deep-dive page with more diagrams, reference tables and code.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:1100px;position:relative}
+.route::before{content:"";position:absolute;left:12.5%;right:12.5%;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>DevOps</h1>
+<p>DevOps is how teams get changes from a laptop to production quickly and safely, and keep them running there. Four parts: pipelines that build and test every change, infrastructure defined as code, deployments that limit risk, and observability that shows what is really happening. Containers and Kubernetes have <a href="containers.html">their own section</a>.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#cicd"><i>1</i><strong>CI/CD</strong><span>build, test, ship</span></a></li><li><a href="#iac"><i>2</i><strong>Infrastructure as Code</strong><span>Terraform</span></a></li><li><a href="#gitops"><i>3</i><strong>Deployments and GitOps</strong><span>safe releases</span></a></li><li><a href="#observ"><i>4</i><strong>Observability</strong><span>know what’s happening</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="cicd"><div class="wrap">
+<h2>1. CI/CD: from commit to production</h2>
+<p class="lede">A pipeline turns every commit into a tested, scanned, deployable artifact, then moves that same artifact through environments. The goal is boring, frequent releases.</p>
+<a class="more" href="devops-cicd.html">Deep dive: GitHub Actions, secretless deploys, supply-chain security →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="cicd"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A push triggers build, test and scan stages; the image is published by digest, deployed to staging automatically, approved, and rolled out to production."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Pipeline as code</dt><dd>The pipeline lives in the repository (.github/workflows, .gitlab-ci.yml, Jenkinsfile) and is reviewed like any other code.</dd><dt>Artifact</dt><dd>The built output: a container image, jar or package, identified by an immutable digest or version.</dd><dt>DORA metrics</dt><dd>Deployment frequency, lead time for changes, change failure rate and time to restore: the standard measures of delivery performance.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="iac"><div class="wrap">
+<h2>2. Infrastructure as Code: Terraform</h2>
+<p class="lede">Servers, networks and databases are described in files, reviewed in pull requests, and created by a tool that works out what to change. Terraform and its open-source fork OpenTofu are the most common.</p>
+<a class="more" href="devops-iac.html">Deep dive: state and drift, modules and environments, Terraform in CI →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="iac"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="terraform plan reads main.tf, locks and reads the state, refreshes real resources through the provider and shows a diff; apply makes the API calls and writes the new state."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Declarative</dt><dd>You describe the end state; the tool decides the steps. Contrast with scripts that run commands in order.</dd><dt>Provider</dt><dd>A plugin that knows one platform’s API: AWS, Azure, Google Cloud, Kubernetes, GitHub, Cloudflare and thousands more.</dd><dt>Idempotent</dt><dd>Running apply again with no code changes changes nothing.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="gitops"><div class="wrap">
+<h2>3. Deployments and GitOps</h2>
+<p class="lede">GitOps makes Git the single source of truth for what runs: an agent in the cluster keeps it matching the repository. Progressive strategies such as canaries and feature flags then control who gets a new version, and how fast.</p>
+<a class="more" href="devops-deploy.html">Deep dive: blue-green and canary, feature flags, zero-downtime migrations →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="gitops"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="CI opens a pull request bumping the image tag in the config repo; Argo CD pulls the change and syncs the cluster; a manual kubectl change is detected as drift and reverted."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Reconciliation</dt><dd>A loop that compares desired state (Git) with actual state (cluster) and corrects the difference, like Kubernetes controllers.</dd><dt>Pull vs push</dt><dd>In GitOps the cluster pulls from Git, so CI never holds cluster credentials.</dd><dt>Progressive delivery</dt><dd>Releasing to a growing share of users while watching metrics, with automatic rollback.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="observ"><div class="wrap">
+<h2>4. Observability: metrics, logs and traces</h2>
+<p class="lede">Observability is being able to answer new questions about production without shipping new code. OpenTelemetry has become the standard way to collect the signals; SLOs decide which ones are worth waking someone up for.</p>
+<a class="more" href="devops-observability.html">Deep dive: distributed tracing, SLOs and burn rates, incident response →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="observ"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A service emits metrics, logs and traces over OTLP to an OpenTelemetry Collector, which exports them to Prometheus, a log store and a trace store; an SLO burn alert pages on-call, and trace IDs link logs and traces."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Telemetry</dt><dd>Data a system emits about itself: metrics, logs, traces and, increasingly, continuous profiles.</dd><dt>Cardinality</dt><dd>The number of distinct label combinations in a metric. Labels such as user ID explode it and the bill.</dd><dt>RED and USE</dt><dd>RED (rate, errors, duration) for services; USE (utilization, saturation, errors) for resources such as CPU and disks.</dd></dl></div></div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Tool versions and practices checked in December 2026. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

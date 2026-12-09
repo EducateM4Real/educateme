@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deployments</title>
+<meta name="claude:search" content="Deep dive: releasing safely. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="devops.html#gitops">← DevOps: Deployments and GitOps</a>
+<h1>Deep dive: releasing safely</h1>
+<p>Three ways to limit the damage a bad release can do: deployment strategies that shift traffic gradually, feature flags that separate deploying code from turning it on, and database migrations that let old and new versions run side by side.</p>
+<nav class="pills" aria-label="On this page"><a href="#strategies">Blue-green and canary</a><a href="#flags">Feature flags</a><a href="#dbmigrate">Zero-downtime schema changes</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="strategies"><div class="wrap">
+<h2>Blue-green and canary</h2>
+<p class="lede">Both run the new version next to the old one. Blue-green switches everyone at once; canary moves traffic in steps while watching metrics.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="strategies"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A load balancer sends all traffic to blue v1.4, deploys green v1.5 at 0%, switches 100% to green; then in canary mode sends 5% to v1.5, compares metrics, and steps up to 100% or aborts."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="flags"><div class="wrap">
+<h2>Feature flags</h2>
+<p class="lede">Ship code switched off, then turn it on for staff, then a percentage of users, with an instant off switch.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="flags"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A flag service streams rules to an SDK in the app, which evaluates new-checkout per user: on for employees, on for 5% of customers, off for everyone else."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dbmigrate"><div class="wrap">
+<h2>Zero-downtime schema changes</h2>
+<p class="lede">During a rolling update two app versions share one database, so every schema change must work for both. The expand-and-contract pattern makes that possible.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dbmigrate"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Splitting a name column into first and last name: expand by adding columns, deploy code that writes both, backfill, switch reads, and only later drop the old column."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Deployment strategies compared</h3><div class="tbl"><table><thead><tr><th>Strategy</th><th>How</th><th>Rollback</th><th>Extra capacity</th><th>Risk</th></tr></thead><tbody><tr><td>Recreate</td><td>Stop old, start new</td><td>Redeploy old</td><td>None</td><td>Downtime</td></tr><tr><td>Rolling update</td><td>Replace pods a few at a time (Kubernetes default)</td><td>Roll back the Deployment</td><td>A little (maxSurge)</td><td>Both versions live briefly</td></tr><tr><td>Blue-green</td><td>Full new environment, switch traffic</td><td>Switch back, seconds</td><td>Double</td><td>All users switch at once</td></tr><tr><td>Canary</td><td>Small share of traffic first, step up</td><td>Automatic abort</td><td>Small</td><td>Only the canary slice is affected</td></tr><tr><td>Shadow / mirroring</td><td>Copy real traffic to new version, discard responses</td><td>Nothing to roll back</td><td>Double for that service</td><td>Side effects must be disabled</td></tr><tr><td>Feature flag</td><td>Code deployed off, turned on per user</td><td>Flip the flag</td><td>None</td><td>Flag debt if not cleaned up</td></tr></tbody></table></div></div><div><h3>A canary with Argo Rollouts</h3><div class="codebox"><pre><code>apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: { name: checkout }
+spec:
+  replicas: 10
+  selector: { matchLabels: { app: checkout } }
+  template:          # same pod template as a Deployment
+    metadata: { labels: { app: checkout } }
+    spec:
+      containers:
+        - name: app
+          image: registry.example.com/checkout:1.5.0
+  strategy:
+    canary:
+      analysis:
+        templates: [{ templateName: success-rate }]   # queries Prometheus
+      steps:
+        - setWeight: 5
+        - pause: { duration: 10m }
+        - setWeight: 25
+        - pause: { duration: 10m }
+        - setWeight: 50
+        - pause: { duration: 10m }</code></pre></div><p>If the success-rate analysis fails at any step, the rollout aborts and traffic returns to the stable version.</p></div><div><h3>An Argo CD Application</h3><div class="codebox"><pre><code>apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: checkout, namespace: argocd }
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/acme/deploy-config.git   # sample
+    path: apps/checkout/overlays/prod
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: checkout
+  syncPolicy:
+    automated:
+      prune: true      # delete resources removed from Git
+      selfHeal: true   # revert manual drift</code></pre></div><p>Flux expresses the same with a <code>GitRepository</code> and a <code>Kustomization</code> or <code>HelmRelease</code>.</p></div><div class="wide"><h3>Argo CD and Flux</h3><div class="tbl"><table><thead><tr><th></th><th>Argo CD</th><th>Flux</th></tr></thead><tbody><tr><td>Interface</td><td>Web UI with app tree and diffs, plus CLI</td><td>CLI and Kubernetes resources; UIs are add-ons</td></tr><tr><td>Model</td><td>Application and ApplicationSet resources</td><td>Composable controllers: source, kustomize, helm, notification</td></tr><tr><td>Multi-cluster</td><td>One Argo CD managing many clusters</td><td>Usually one Flux per cluster</td></tr><tr><td>Progressive delivery</td><td>Argo Rollouts</td><td>Flagger</td></tr><tr><td>Versions (Dec 2026)</td><td>3.x</td><td>2.8</td></tr><tr><td>Status</td><td>CNCF graduated</td><td>CNCF graduated</td></tr></tbody></table></div></div><div><h3>GitOps principles</h3><ul><li><b>Declarative</b>: the whole system is described as desired state.</li><li><b>Versioned and immutable</b>: that state lives in Git, with full history.</li><li><b>Pulled automatically</b>: agents fetch the desired state; nothing pushes into the cluster.</li><li><b>Continuously reconciled</b>: agents keep correcting drift.</li><li>Keep application code and deployment config in separate repositories, or at least separate folders with their own owners.</li></ul></div><div><h3>Migration rules of thumb</h3><ul><li>Never rename or drop a column in the same release that stops using it.</li><li>Add columns as nullable or with a default; add constraints later, once data is valid.</li><li>Create indexes without locking writes (<code>CREATE INDEX CONCURRENTLY</code> in PostgreSQL, <code>ONLINE = ON</code> in SQL Server).</li><li>Backfill in batches; long single transactions lock tables and fill logs.</li><li>Version migrations with the app (Flyway, Liquibase, Rails or EF Core migrations) and run them as a separate step before the rollout.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://argo-cd.readthedocs.io/">Argo CD documentation</a></li><li><a href="https://argoproj.github.io/argo-rollouts/">Argo Rollouts documentation</a></li><li><a href="https://fluxcd.io/flux/">Flux documentation</a></li><li><a href="https://opengitops.dev/">OpenGitOps principles</a></li><li><a href="https://openfeature.dev/">OpenFeature</a></li><li><a href="https://martinfowler.com/bliki/ParallelChange.html">Martin Fowler: Parallel change (expand and contract)</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Tool versions and practices checked in December 2026; sample names and values are marked. <a href="devops.html#gitops">DevOps: Deployments and GitOps</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

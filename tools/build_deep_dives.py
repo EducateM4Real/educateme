@@ -24,6 +24,7 @@ sys.path.insert(0, str(TOOLS))
 from specs_auth import SPECS as AUTH_SPECS          # noqa: E402
 from specs_containers import SPECS2 as CONTAINER_SPECS  # noqa: E402
 from specs_frontend import SPECS3 as FRONTEND_SPECS  # noqa: E402
+from specs_devops import SPECS4 as DEVOPS_SPECS  # noqa: E402
 
 FONT = ('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">')
@@ -97,6 +98,11 @@ def main():
         print('wrote', s['file'])
     for s in FRONTEND_SPECS:
         html = page(s, f"frontend.html#{s['anchor']}", 'Frontend frameworks', 'Behaviour described for React 19, Angular 22 and TypeScript 7, checked in December 2026.')
+        (ROOT / s['file']).write_text(html, encoding='utf-8')
+        print('wrote', s['file'])
+    for s in DEVOPS_SPECS:
+        html = page(s, f"devops.html#{s['anchor']}", f"DevOps: {s['chname']}",
+                    'Tool versions and practices checked in December 2026; sample names and values are marked.')
         (ROOT / s['file']).write_text(html, encoding='utf-8')
         print('wrote', s['file'])
 
