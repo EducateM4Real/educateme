@@ -64,6 +64,10 @@ Open any HTML file in a browser. There is no build step and no dependencies apar
      `{ph: 'Heading'}` starts a new phase in the step list.
 2. Add a `<section>` containing `<div class="card fig" data-k="yourKey">` (copy an existing section).
 
+## Narration
+
+Every diagram has a **Narrate** button. It reads each step aloud with the browser's built-in text-to-speech and moves to the next step when the narration finishes. Only one diagram narrates at a time, and narration stops when you scroll away. While narrating, a speed menu (0.8× to 1.5×) and a voice menu appear; both choices are remembered in the browser. The voice menu lists the English voices installed on the device, natural-sounding ones first; Edge and Safari offer the widest choice. The code is in `engine.js`.
+
 ## Tools
 
 The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`, `devops-*.html`, `ai-*.html`, `db-*.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.

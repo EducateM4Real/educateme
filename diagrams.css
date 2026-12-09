@@ -38,6 +38,9 @@ button{font:inherit;color:inherit}
 .ctl button:hover{border-color:var(--mag)}
 .ctl button:focus-visible,.steps button:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
 .ctl .pp{background:var(--mag);color:#fff;border-color:var(--mag);min-width:96px}
+.ctl select{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.ctl .vc{max-width:220px}
+.ctl .nr[aria-pressed="true"]{border-color:var(--mag);color:var(--mag)}
 .ctl .n{margin-left:auto;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .steps .ph{font-weight:800;color:var(--brown);margin:14px 0 4px;font-size:15px}

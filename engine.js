@@ -20,6 +20,67 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const STATES = ['bad', 'off', 'lead', 'warn'];
 const states = [];
 
+/* Narration: the browser's own text-to-speech reads each step. One diagram narrates at a time. */
+const SY = 'speechSynthesis' in window ? speechSynthesis : null;
+const AFTER = 700;                                   // pause after speaking before the next step
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+let rate = +(store.get('narrate-rate') || 1) || 1, voice = null;
+let voices = [];
+const REGION = { US: 'US', GB: 'UK', AU: 'Australia', IN: 'India', IE: 'Ireland', CA: 'Canada', NZ: 'New Zealand', ZA: 'South Africa', SG: 'Singapore', NG: 'Nigeria', KE: 'Kenya', PH: 'Philippines', HK: 'Hong Kong', TZ: 'Tanzania' };
+// "Microsoft Aria Online (Natural) - English (United States)" -> "Aria (US, natural)"
+function voiceLabel(v) {
+  const reg = (v.lang.split(/[-_]/)[1] || '').toUpperCase();
+  const name = v.name.replace(/^(Microsoft|Google|Apple)\s+/i, '').replace(/\s*[-–(].*$/, '').replace(/\s+Online$/i, '').trim() || v.name;
+  const tags = [REGION[reg] || reg, /natural|neural|online|premium|enhanced/i.test(v.name) ? 'natural' : ''].filter(Boolean);
+  return `${name} (${tags.join(', ')})`;
+}
+function pickVoice() {
+  if (!SY) return;
+  const rank = v => (/natural|neural|online|premium|enhanced/i.test(v.name) ? 4 : 0) + (/google|microsoft|samantha|daniel|karen|moira|serena/i.test(v.name) ? 2 : 0)
+                  + (/en-(us|gb)/i.test(v.lang) ? 1 : 0) + (v.localService ? 0 : 1);
+  voices = SY.getVoices().filter(v => /^en(-|_|$)/i.test(v.lang)).sort((a, b) => rank(b) - rank(a) || voiceLabel(a).localeCompare(voiceLabel(b)));
+  const saved = store.get('narrate-voice');
+  voice = voices.find(v => v.voiceURI === saved) || voices[0] || null;
+  states.forEach(fillVoices);
+}
+function fillVoices(st) {
+  const sel = st.cap && st.cap.querySelector('.vc');
+  if (!sel) return;
+  sel.innerHTML = voices.map(v => `<option value="${esc(v.voiceURI)}"${v === voice ? ' selected' : ''}>${esc(voiceLabel(v))}</option>`).join('');
+  sel.disabled = voices.length < 2;
+}
+const SAY = [[/→/g, ' to '], [/←/g, ' from '], [/≈/g, ' approximately '], [/×/g, ' times '], [/÷/g, ' divided by '],
+  [/≥/g, ' at least '], [/≤/g, ' at most '], [/−/g, ' minus '], [/∇/g, ' gradient '], [/∂/g, ' partial '], [/θ/g, ' theta '],
+  [/ŷ/g, 'y hat'], [/Σ/g, ' sum of '], [/√/g, ' square root of '], [/[‖·⋈]/g, ' '], [/…/g, ''], [/@/g, ' at '],
+  [/[₀-₉]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x2080 + 48)], [/\be\.g\./g, 'for example'], [/\bi\.e\./g, 'that is']];
+const spoken = t => SAY.reduce((x, [re, to]) => x.replace(re, to), String(t)).replace(/\s+/g, ' ').trim();
+function speak(st) {
+  if (!SY) return;
+  SY.cancel();
+  const id = ++st.uid, s = st.steps[st.i];
+  st.said = 0;
+  // short sentence-sized utterances avoid browsers cutting off long speech
+  const parts = (spoken(s.h) + '. ' + spoken(s.p)).split(/(?<=[.!?])\s+(?=[A-Z"'(\u2018\u201c])/).filter(Boolean);
+  parts.forEach((txt, j) => {
+    const u = new SpeechSynthesisUtterance(txt.trim());
+    if (voice) u.voice = voice;
+    u.rate = rate; u.lang = voice ? voice.lang : 'en-US';
+    if (j === parts.length - 1) u.onend = u.onerror = () => { if (st.uid === id) st.said = performance.now(); };
+    SY.speak(u);
+  });
+}
+if (SY) { SY.addEventListener && SY.addEventListener('voiceschanged', pickVoice); setTimeout(pickVoice, 0); }
+function narrate(st, on) {
+  if (on) states.forEach(o => { if (o !== st && o.narr) narrate(o, false); });
+  st.narr = on; st.uid++;
+  const b = st.cap.querySelector('.nr');
+  b.setAttribute('aria-pressed', on); b.textContent = on ? 'Stop narration' : 'Narrate';
+  st.cap.querySelector('.rt').hidden = st.cap.querySelector('.vc').hidden = !on;
+  if (on) { st.play = true; paintBtn(st); speak(st); }
+  else if (SY) SY.cancel();
+}
+
 for (const fig of document.querySelectorAll('.fig')) {
   const k = fig.dataset.k, d = D[k];
   if (!d) continue;
@@ -43,16 +104,30 @@ for (const fig of document.querySelectorAll('.fig')) {
   let num = 0;
   sec.querySelector('.steps').innerHTML = d.steps.map(s => s.ph ? `<li class="ph">${esc(s.ph)}</li>` : `<li><button type="button" data-i="${num}"><b>${++num}</b><span><strong>${esc(s.h)}</strong><span class="t">${esc(s.p)}</span></span></button></li>`).join('');
   const cap = fig.querySelector('.cap');
-  cap.innerHTML = `<div><h3></h3><p></p></div><div class="ctl"><button type="button" class="pv" aria-label="Previous step">‹</button><button type="button" class="pp"></button><button type="button" class="nx" aria-label="Next step">›</button><button type="button" class="rs">Restart</button><span class="n"></span></div>`;
+  cap.innerHTML = `<div><h3></h3><p></p></div><div class="ctl"><button type="button" class="pv" aria-label="Previous step">‹</button><button type="button" class="pp"></button><button type="button" class="nx" aria-label="Next step">›</button><button type="button" class="rs">Restart</button>${SY ? `<button type="button" class="nr" aria-pressed="false">Narrate</button><select class="rt" aria-label="Narration speed" hidden>${[0.8, 1, 1.2, 1.5].map(r => `<option value="${r}"${r === rate ? ' selected' : ''}>${r}×</option>`).join('')}</select><select class="vc" aria-label="Narration voice" hidden></select>` : ''}<span class="n"></span></div>`;
 
   const st = { k, d, steps, fig, cap, i: 0, t0: performance.now(), play: !RM, vis: false,
     acts: [...svg.querySelectorAll('.act')], toks: [...svg.querySelectorAll('.tokc')], tls: [...svg.querySelectorAll('.tl')],
-    nodes: [...svg.querySelectorAll('.nd')], btns: [...sec.querySelectorAll('.steps button')], segs: [] };
+    nodes: [...svg.querySelectorAll('.nd')], btns: [...sec.querySelectorAll('.steps button')], segs: [],
+    narr: false, uid: 0, said: 0 };
   states.push(st);
   cap.querySelector('.pv').onclick = () => go(st, st.i - 1);
   cap.querySelector('.nx').onclick = () => go(st, st.i + 1);
   cap.querySelector('.rs').onclick = () => { st.play = true; go(st, 0); };
-  cap.querySelector('.pp').onclick = () => { st.play = !st.play; if (st.play) st.t0 = performance.now() - TRAVEL; paintBtn(st); };
+  cap.querySelector('.pp').onclick = () => {
+    st.play = !st.play; if (st.play) st.t0 = performance.now() - TRAVEL; paintBtn(st);
+    if (st.narr) { if (st.play) speak(st); else { st.uid++; SY.cancel(); } }
+  };
+  if (SY) {
+    cap.querySelector('.nr').onclick = () => narrate(st, !st.narr);
+    fillVoices(st);
+    cap.querySelector('.vc').onchange = e => {
+      voice = voices.find(v => v.voiceURI === e.target.value) || voice; store.set('narrate-voice', voice ? voice.voiceURI : '');
+      states.forEach(o => { const vs = o.cap.querySelector('.vc'); if (vs) vs.value = e.target.value; });
+      if (st.narr) speak(st);
+    };
+    cap.querySelector('.rt').onchange = e => { rate = +e.target.value; store.set('narrate-rate', rate); states.forEach(o => { const r = o.cap.querySelector('.rt'); if (r) r.value = rate; }); if (st.narr) speak(st); };
+  }
   st.btns.forEach(b => b.onclick = () => { st.play = false; go(st, +b.dataset.i); });
   go(st, 0);
 }
@@ -99,6 +174,7 @@ function go(st, i) {
   st.cap.querySelector('p').textContent = s.p;
   st.cap.querySelector('.n').textContent = `Step ${st.i + 1} of ${n}`;
   paintBtn(st); place(st, RM ? 1 : 0);
+  if (st.narr) speak(st);
 }
 
 function place(st, p) {
@@ -110,18 +186,20 @@ function place(st, p) {
   });
 }
 
-const io = new IntersectionObserver(es => { for (const en of es) { const st = states.find(s => s.fig === en.target); if (st) st.vis = en.isIntersecting; } }, { threshold: .25 });
+const io = new IntersectionObserver(es => { for (const en of es) { const st = states.find(s => s.fig === en.target); if (!st) continue; st.vis = en.isIntersecting; if (!st.vis && st.narr) narrate(st, false); } }, { threshold: .25 });
 states.forEach(s => io.observe(s.fig));
 function tick(now) {
   for (const st of states) {
     if (!st.vis) continue;
     const el = now - st.t0;
-    if (st.play && el > TRAVEL + HOLD) { go(st, st.i + 1); continue; }
+    if (st.play && !st.narr && el > TRAVEL + HOLD) { go(st, st.i + 1); continue; }
+    if (st.play && st.narr && st.said && el > TRAVEL && now - st.said > AFTER) { go(st, st.i + 1); continue; }
     if (!RM) place(st, Math.min(1, el / TRAVEL));
   }
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
+addEventListener('pagehide', () => SY && SY.cancel());
 }
 /* Copy buttons for code samples */
 {
