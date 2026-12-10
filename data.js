@@ -1,5 +1,57 @@
 /* Diagram data for EducateMe explainers. See engine.js for the format. */
 window.DIAGRAMS={
+fpreact:{
+ zones:[{x:205,y:12,w:180,h:416,t:''},{x:455,y:12,w:257,h:416,t:'src/',end:1}],
+ nodes:{npm:{x:8,y:56,w:150,h:62,t:'npm run dev',s:'package.json scripts'},browser:{x:8,y:190,w:150,h:62,t:'Browser',s:'localhost:5173'},build:{x:8,y:324,w:150,h:62,t:'npm run build',s:'for production'},vite:{x:220,y:56,w:150,h:62,t:'Vite dev server',s:'vite.config.ts'},html:{x:220,y:190,w:150,h:62,t:'index.html',s:'<div id="root">'},tsc:{x:220,y:324,w:150,h:62,t:'tsc -b',s:'type-checks only'},main:{x:470,y:56,w:190,h:62,t:'main.tsx',s:'createRoot(…).render'},app:{x:470,y:190,w:190,h:62,t:'App.tsx',s:'the root component'},dist:{x:470,y:324,w:190,h:62,t:'dist/',s:'static files to deploy'}},
+ steps:[
+ {ph:'How a Vite + React project starts'},
+ {a:'npm',b:'vite',m:'"dev": "vite"',h:'package.json is the starting point',p:'It lists dependencies (react, react-dom) and dev tools (vite, typescript, eslint), and its scripts name the commands. npm run dev just runs vite.'},
+ {a:'browser',b:'html',m:'GET /',h:'index.html is the real entry point',p:'Unlike older setups, index.html sits in the project root, not in public/. It holds an empty <div id="root"> and one script tag.'},
+ {a:'html',b:'main',m:'<script src="/src/main.tsx">',h:'The script tag points at main.tsx',p:'Vite follows imports from here. Files in public/ are copied as they are; files in src/ are processed.'},
+ {a:'vite',b:'main',m:'compiles TSX on request',h:'Vite transforms files on demand',p:'In development nothing is bundled: Vite serves each module as the browser asks for it, compiling TypeScript and JSX on the fly. vite.config.ts adds the React plugin, a dev port, proxies and path aliases.'},
+ {a:'main',b:'app',m:'render(<App />)',h:'main.tsx mounts React',p:'createRoot(document.getElementById(‘root’)).render(<App />), usually inside <StrictMode>. Global CSS is imported here too.'},
+ {ph:'Building for production'},
+ {a:'build',b:'tsc',m:'"build": "tsc -b && vite build"',h:'Type-check first',p:'Vite strips types without checking them, so the build script runs the TypeScript compiler first, using tsconfig.app.json for src/ and tsconfig.node.json for vite.config.ts.'},
+ {a:'tsc',b:'dist',m:'vite build: bundle + hash',h:'Then bundle',p:'Vite 8 bundles with Rolldown: one optimised set of JS and CSS files with content hashes in their names, plus index.html. dist/ is what you deploy to any static host or CDN.'}
+ ]},
+fpng:{
+ zones:[{x:205,y:12,w:180,h:416,t:''},{x:455,y:12,w:257,h:416,t:'src/app/',end:1}],
+ nodes:{cli:{x:8,y:56,w:150,h:62,t:'ng serve',s:'Angular CLI'},ajson:{x:8,y:190,w:150,h:62,t:'angular.json',s:'workspace config'},idx:{x:8,y:324,w:150,h:62,t:'src/index.html',s:'<app-root>'},build:{x:220,y:56,w:150,h:62,t:'@angular/build',s:'esbuild + Vite'},main:{x:220,y:190,w:150,h:62,t:'src/main.ts',s:'bootstrapApplication'},cfg:{x:220,y:324,w:150,h:62,t:'app.config.ts',s:'providers'},app:{x:470,y:56,w:190,h:62,t:'App component',s:'app.ts, .html, .css'},routes:{x:470,y:190,w:190,h:62,t:'app.routes.ts',s:'URL → component'},feature:{x:470,y:324,w:190,h:62,t:'Feature components',s:'lazy-loaded'}},
+ steps:[
+ {ph:'How an Angular CLI project starts'},
+ {a:'cli',b:'ajson',m:'reads the project',h:'angular.json drives the CLI',p:'One workspace can hold several apps and libraries. For each, angular.json says which builder to use, the entry file, styles, assets, budgets, and separate development and production configurations.'},
+ {a:'ajson',b:'build',m:'builder + options',h:'The application builder',p:'@angular/build compiles templates and TypeScript with esbuild and serves them through a Vite-based dev server. The same file drives ng build and ng test.'},
+ {a:'build',b:'main',m:'entry: src/main.ts',h:'main.ts is the entry point',p:'It contains one call: bootstrapApplication(App, appConfig).'},
+ {a:'idx',b:'main',m:'served with the bundle',h:'index.html holds the root element',p:'<app-root> in index.html is where the App component appears. The CLI injects the script and style tags at build time.'},
+ {a:'main',b:'cfg',m:'appConfig',h:'app.config.ts sets up the application',p:'The list of providers: the router, HttpClient, zoneless change detection (the default in new projects), animations, and your own services that need configuration.'},
+ {a:'main',b:'app',m:'bootstrapApplication(App, …)',h:'The root component',p:'A standalone component split into a class (app.ts), a template (app.html) and styles (app.css), with app.spec.ts beside it. Since Angular 20 the style guide drops the .component suffix from file names.'},
+ {a:'cfg',b:'routes',m:'provideRouter(routes)',h:'Routes map URLs to components',p:'app.routes.ts is an array of paths. Using loadComponent makes each feature a separate chunk loaded on first visit.'},
+ {a:'app',b:'routes',m:'<router-outlet>',h:'The outlet shows the active route',p:'The App template contains the outlet; the router fills it as the URL changes.'},
+ {a:'routes',b:'feature',m:'loadComponent: () => import(…)',h:'Features live in their own folders',p:'ng generate component creates the four files for each new component. Unit tests run with Vitest, the default for new projects since Angular 21.'}
+ ]},
+fpts:{
+ nodes:{src:{x:8,y:190,w:150,h:62,t:'src/**/*.ts',s:'your code'},cfg:{x:220,y:56,w:150,h:62,t:'tsconfig.json',s:'files + rules'},check:{x:220,y:190,w:150,h:62,t:'tsc or tsgo',s:'type checking'},errs:{x:220,y:324,w:150,h:62,t:'Errors',s:'editor, CI'},bundler:{x:470,y:56,w:190,h:62,t:'Bundler',s:'Vite, esbuild: strips types'},emit:{x:470,y:190,w:190,h:62,t:'dist/*.js + *.d.ts',s:'libraries, Node apps'},refs:{x:470,y:324,w:190,h:62,t:'Project references',s:'one config per environment'}},
+ steps:[
+ {ph:'What tsconfig.json decides'},
+ {a:'cfg',b:'check',m:'which files, which rules',h:'Every TypeScript project has a tsconfig.json',p:'include says which files belong to the project; compilerOptions set the rules: strictness, target JavaScript version, module system, which global types exist (DOM, Node, test runner).'},
+ {a:'src',b:'check',m:'read and check',h:'The compiler checks types',p:'tsc, or tsgo, the native TypeScript 7 compiler written in Go. Your editor runs the same checker continuously as you type.'},
+ {a:'check',b:'errs',m:'build fails on errors',h:'Errors stop the build',p:'In CI a type error fails the pipeline, just like a failing test.'},
+ {a:'src',b:'bundler',m:'apps: types stripped',h:'Web apps: the bundler emits JavaScript',p:'Vite, esbuild or the Angular builder remove the types and bundle the code. They do not type-check, so tsc runs separately with noEmit.'},
+ {a:'check',b:'emit',m:'libraries: emit JS + types',h:'Libraries and Node: the compiler emits',p:'tsc writes .js files and .d.ts declaration files to dist/, and package.json points to them through main, types and exports.'},
+ {a:'check',b:'refs',m:'tsc -b builds each one',h:'Split by environment',p:'Browser code, build scripts and tests need different global types. A root tsconfig.json with references to tsconfig.app.json and tsconfig.node.json (React) or tsconfig.app.json and tsconfig.spec.json (Angular) keeps them apart, and tsc -b builds them all.'}
+ ]},
+fpfeat:{
+ nodes:{small:{x:8,y:56,w:150,h:62,t:'Small app',s:'a few files in src/'},grows:{x:8,y:190,w:150,h:62,t:'Growing app',s:'30+ components'},large:{x:8,y:324,w:150,h:62,t:'Large app',s:'several teams'},bytype:{x:220,y:56,w:150,h:62,t:'By file type',s:'components/, hooks/'},byfeat:{x:220,y:190,w:150,h:62,t:'By feature',s:'features/cart/ …'},shared:{x:220,y:324,w:150,h:62,t:'shared/',s:'UI kit, utils, api'},change:{x:470,y:56,w:190,h:62,t:'One change, 5 folders',s:'edits scattered'},cart:{x:470,y:190,w:190,h:62,t:'features/cart/',s:'UI, state, API, tests'},rule:{x:470,y:324,w:190,h:62,t:'Import rules',s:'features → shared only'}},
+ steps:[
+ {ph:'Organising src/ as the app grows'},
+ {a:'small',b:'bytype',m:'group by kind of file',h:'Starting out: folders by type',p:'components/, hooks/ or services/, pages/, utils/. Easy to start with, and fine for small apps.'},
+ {a:'bytype',b:'change',m:'change the cart',mark:{change:'warn'},h:'The problem as it grows',p:'One feature change touches a component, a hook, a service, a type and a test in five different folders.'},
+ {a:'grows',b:'byfeat',m:'group by feature',mark:{change:''},h:'Organise by feature',p:'Each feature gets one folder with everything it needs. Both the React community and the Angular style guide recommend this as apps grow.'},
+ {a:'byfeat',b:'cart',m:'everything for the cart',h:'A feature folder',p:'CartPage, useCart or CartService, cart.api.ts, cart.types.ts and their tests, side by side. Deleting a feature means deleting a folder.'},
+ {a:'byfeat',b:'shared',m:'reused pieces move here',h:'Shared code, on purpose',p:'Buttons, layout, formatting helpers and the HTTP client go in shared/ (Angular projects often add core/ for app-wide services). Move code here only when a second feature needs it.'},
+ {a:'shared',b:'rule',m:'enforce with lint',h:'Rules keep it clean',p:'Features may import shared code, but not each other’s internals. ESLint import rules, or Nx module boundaries, check this in CI.'},
+ {a:'large',b:'shared',m:'monorepo: libs/ or packages/',h:'Very large apps: a monorepo',p:'Nx, Turborepo or pnpm workspaces split features and shared code into separate packages with their own build and test, so CI only rebuilds what changed.'}
+ ]},
 dbmodel:{
  zones:[{x:205,y:12,w:180,h:416,t:'Relational',end:1},{x:455,y:12,w:257,h:416,t:'Non-relational',end:1}],
  nodes:{dom:{x:8,y:190,w:150,h:62,t:'The domain',s:'customers place orders'},cust:{x:220,y:56,w:150,h:62,t:'customers',s:'id, name, email'},ord:{x:220,y:190,w:150,h:62,t:'orders',s:'id, customer_id, …'},item:{x:220,y:324,w:150,h:62,t:'order_items',s:'order_id, sku, qty'},doc:{x:470,y:56,w:190,h:62,t:'Document',s:'order + items embedded'},kv:{x:470,y:190,w:190,h:62,t:'Key-value',s:'cart:42 → value'},graph:{x:470,y:324,w:190,h:62,t:'Graph',s:'who bought what'}},

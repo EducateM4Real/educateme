@@ -144,3 +144,117 @@ async function loadCart(id: string): Promise<Cart> {
   return parsed.data;                       // a checked, typed Cart
 }'''),wide=True),
  sources=[('TypeScript Handbook: Narrowing','https://www.typescriptlang.org/docs/handbook/2/narrowing.html'),('TypeScript: tsconfig reference','https://www.typescriptlang.org/tsconfig/'),('Zod documentation','https://zod.dev/'),('Announcing TypeScript 7.0','https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/')]))
+
+SPECS3.append(dict(file='frontend-projects.html',anchor='react',chname='Frontend frameworks',tab='Frontend Project Structure',
+ title='Deep dive: how React, Angular and TypeScript projects are organised',
+ lede='What every file in a new project is for, which tool reads each config file, and how the pieces connect when you run the dev server or build for production. Covers a Vite + React project, an Angular CLI workspace, the tsconfig files both depend on, and how to organise src/ as the app grows.',
+ diagrams=[
+  ('fpreact', 'A React project (Vite)', 'From npm run dev to the first render, and from npm run build to the files you deploy.',
+   'npm run dev starts the Vite dev server; the browser loads index.html, whose script tag points to src/main.tsx, which Vite compiles on request; main.tsx renders App.tsx; npm run build runs tsc -b to type-check, then vite build to produce dist/.'),
+  ('fpng', 'An Angular project (CLI)', 'angular.json tells the CLI how to build; main.ts bootstraps the root component with the providers in app.config.ts; routes load features.',
+   'ng serve reads angular.json, which configures the @angular/build builder with entry src/main.ts; main.ts calls bootstrapApplication with the App component and app.config.ts; app.config.ts provides the router from app.routes.ts, which lazy-loads feature components into the App component’s router outlet.'),
+  ('fpts', 'What tsconfig.json controls', 'Both frameworks are TypeScript projects underneath. tsconfig decides which files are checked and how; the bundler or the compiler produces the JavaScript.',
+   'tsconfig.json tells tsc or tsgo which files and rules to use; source files are checked and errors fail the build; for apps a bundler strips types, for libraries the compiler emits JavaScript and declaration files; project references split configs by environment.'),
+  ('fpfeat', 'Organising src/ as the app grows', 'Folders by file type work for small apps. Larger apps group by feature, with a deliberate shared area and rules about who may import what.',
+   'A small app groups files by type, but one cart change then touches five folders; a growing app groups by feature, with everything for the cart in one folder and reused pieces in shared/; import rules enforce that features only import shared code; large apps become monorepos.')],
+ ref=box('React + Vite project (npm create vite@latest my-app -- --template react-ts)', code('''
+my-app/
+├── index.html            entry point: <div id="root"> + <script src="/src/main.tsx">
+├── package.json          dependencies and scripts (dev, build, lint, preview)
+├── package-lock.json     exact installed versions; commit it
+├── vite.config.ts        Vite: plugins (react), dev server, proxy, aliases
+├── tsconfig.json         root: just references the two below
+├── tsconfig.app.json     rules for src/ (DOM + vite/client types, JSX)
+├── tsconfig.node.json    rules for vite.config.ts (Node types)
+├── eslint.config.js      lint rules (typescript-eslint, react-hooks)
+├── public/               copied as-is to the site root (favicon, robots.txt)
+├── src/
+│   ├── main.tsx          mounts <App /> into #root
+│   ├── App.tsx           root component
+│   ├── App.css, index.css
+│   └── assets/           images imported from code (get hashed names)
+└── node_modules/         installed packages; never commit''')+'<p>Add as the app grows: <code>.env</code> files (only <code>VITE_</code>-prefixed variables reach the browser), a test setup (Vitest + Testing Library), Prettier, and a router (React Router or TanStack Router). Full-stack React frameworks such as Next.js use their own structure, where folders under <code>app/</code> become routes.</p>', wide=True)
+  + box('Angular CLI workspace (ng new my-app)', code('''
+my-app/
+├── angular.json          CLI config: build, serve, test targets per project
+├── package.json          dependencies and scripts (ng serve, ng build, ng test)
+├── tsconfig.json         shared compiler + Angular compiler options
+├── tsconfig.app.json     extends it for the app (entry: src/main.ts)
+├── tsconfig.spec.json    extends it for unit tests (Vitest types)
+├── .editorconfig         editor formatting basics
+├── public/               static files copied as-is (favicon)
+└── src/
+    ├── index.html        host page with <app-root>
+    ├── main.ts           bootstrapApplication(App, appConfig)
+    ├── styles.css        global styles
+    └── app/
+        ├── app.ts        root component class (standalone)
+        ├── app.html      its template (contains <router-outlet>)
+        ├── app.css       its styles, scoped to the component
+        ├── app.spec.ts   its unit test
+        ├── app.config.ts application providers: router, HttpClient, …
+        └── app.routes.ts route table: path → component''')+'<p><code>ng generate component cart/cart-page</code> adds a folder with the four component files. <code>ng new my-ws --no-create-application</code> creates an empty multi-project workspace; apps and libraries then go under <code>projects/</code>.</p>', wide=True)
+  + box('Config files: who reads them', tbl(['File', 'Read by', 'You change it to…'], [
+   ['<code>package.json</code>', 'npm, every tool', 'add dependencies, scripts, engines'],
+   ['<code>package-lock.json</code>', 'npm ci', 'never by hand; commit it for reproducible installs'],
+   ['<code>vite.config.ts</code>', 'Vite (React projects)', 'add plugins, a dev proxy to your API, path aliases'],
+   ['<code>angular.json</code>', 'Angular CLI', 'add global styles or assets, set budgets, file replacements, configurations'],
+   ['<code>tsconfig*.json</code>', 'tsc / tsgo, editor, bundlers', 'change strictness, paths, types for an environment'],
+   ['<code>eslint.config.js</code>', 'ESLint', 'add or relax lint rules'],
+   ['<code>.env*</code>', 'Vite (React)', 'set build-time values; never secrets (they end up in the browser)'],
+   ['<code>.gitignore</code>', 'Git', 'exclude node_modules, dist, local env files']]), wide=True)
+  + box('tsconfig.app.json (React + Vite)', code('''
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",   // resolve imports the way Vite does
+    "jsx": "react-jsx",              // automatic JSX runtime: no "import React"
+    "types": ["vite/client"],        // import.meta.env, asset imports
+    "noEmit": true,                  // Vite emits; tsc only checks
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["src"]
+}'''))
+  + box('Key options to know', tbl(['Option', 'What it does'], [
+   ['<code>strict</code>', 'All strict checks, including null checks; the default from TypeScript 6 onwards'],
+   ['<code>target</code> / <code>lib</code>', 'JavaScript version to output; built-in APIs available (add <code>dom</code> for browsers)'],
+   ['<code>module</code> / <code>moduleResolution</code>', '<code>esnext</code> + <code>bundler</code> for apps; <code>nodenext</code> for Node and libraries'],
+   ['<code>types</code>', 'Which global type packages load; TypeScript 7 defaults to none, so list them'],
+   ['<code>paths</code>', 'Import aliases such as <code>@/*</code>; the bundler must be told too'],
+   ['<code>noEmit</code>', 'Check only, when a bundler produces the JavaScript'],
+   ['<code>references</code> / <code>composite</code>', 'Split a repo into sub-projects built with <code>tsc -b</code>']]))
+  + box('Everyday commands', tbl(['Task', 'React + Vite', 'Angular CLI'], [
+   ['Create', '<code>npm create vite@latest</code>', '<code>ng new my-app</code>'],
+   ['Dev server', '<code>npm run dev</code> (port 5173)', '<code>ng serve</code> (port 4200)'],
+   ['Production build', '<code>npm run build</code> → <code>dist/</code>', '<code>ng build</code> → <code>dist/my-app/browser</code>'],
+   ['Preview the build', '<code>npm run preview</code>', 'serve <code>dist/</code> with any static server'],
+   ['Unit tests', '<code>npx vitest</code> (add it)', '<code>ng test</code> (Vitest)'],
+   ['Lint', '<code>npm run lint</code>', '<code>ng lint</code> (after <code>ng add angular-eslint</code>)'],
+   ['Add code', 'create files by hand', '<code>ng generate component|service|guard …</code>'],
+   ['Type-check only', '<code>npx tsc -b</code>', 'part of <code>ng build</code>']]), wide=True)
+  + box('A TypeScript library or Node project', code('''
+my-lib/
+├── package.json     "type": "module", "exports": { ".": { "types": "./dist/index.d.ts",
+│                                                   "default": "./dist/index.js" } }
+├── tsconfig.json    module/moduleResolution "nodenext", outDir "dist",
+│                    rootDir "src", declaration true, types ["node"]
+├── src/index.ts     the public API
+└── dist/            generated .js + .d.ts; publish this, don't commit it''')+'<p>With no bundler, the compiler emits the JavaScript. <code>tsc -p .</code> (or <code>tsgo -p .</code>) builds; <code>tsc --noEmit</code> only checks.</p>')
+  + box('Structure checklist', ul([
+   'Commit the lockfile; never commit <code>node_modules</code> or <code>dist</code>.',
+   'Keep build-time config in config files and runtime settings in environment variables or a config endpoint.',
+   'Group by feature once the app has more than a handful of screens.',
+   'Put tests next to the code they test (<code>cart.spec.ts</code> beside <code>cart.ts</code>).',
+   'One path alias (<code>@/</code>) for <code>src/</code>; avoid long <code>../../..</code> chains.',
+   'Run type-check, lint and tests in CI on every pull request.'])),
+ sources=[('Vite: Getting started', 'https://vite.dev/guide/'),
+  ('Angular: Workspace and project file structure', 'https://angular.dev/reference/configs/file-structure'),
+  ('Angular: Workspace configuration (angular.json)', 'https://angular.dev/reference/configs/workspace-config'),
+  ('TypeScript: tsconfig reference', 'https://www.typescriptlang.org/tsconfig/'),
+  ('Microsoft: Announcing TypeScript 7.0 Beta', 'https://devblogs.microsoft.com/typescript/announcing-typescript-7-0-beta/'),
+  ('Angular style guide', 'https://angular.dev/style-guide')]))
