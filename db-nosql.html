@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoSQL Internals</title>
+<meta name="claude:search" content="Deep dive: how NoSQL databases work. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="databases.html#nosql">← Database series: NoSQL databases</a>
+<h1>Deep dive: how NoSQL databases work</h1>
+<p>The machinery behind the main NoSQL families: the LSM-tree storage engine used by Cassandra, ScyllaDB and RocksDB; how a Dynamo-style ring places data and uses quorums; how a MongoDB replica set keeps writes safe through a failover; and Redis as cache and data-structure server. Data modeling for these stores is covered in the data modeling deep dive.</p>
+<nav class="pills" aria-label="On this page"><a href="#nslsm">LSM trees: fast writes, merged reads</a><a href="#nsring">Rings, replicas and quorums (Cassandra, Dynamo style)</a><a href="#nsmongo">MongoDB replica sets</a><a href="#nsredis">Redis: cache and data-structure server</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="nslsm"><div class="wrap">
+<h2>LSM trees: fast writes, merged reads</h2>
+<p class="lede">Most write-heavy NoSQL stores never update data in place. They log, buffer in memory, flush sorted immutable files, and merge them later.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="nslsm"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A write is appended to the commit log and inserted into the memtable, which is flushed to an SSTable; a read checks the memtable, uses Bloom filters to skip files and merges versions; compaction merges SSTables in the background."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="nsring"><div class="wrap">
+<h2>Rings, replicas and quorums (Cassandra, Dynamo style)</h2>
+<p class="lede">No leader, no single point of failure: any node coordinates, consistent hashing places the data, and you choose per request how many replicas must answer.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="nsring"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A coordinator hashes the partition key to a token, writes to three replicas, succeeds with two acknowledgements while one node is down, stores a hint, reads from two replicas, replays the hint, and uses Paxos for a compare-and-set."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="nsmongo"><div class="wrap">
+<h2>MongoDB replica sets</h2>
+<p class="lede">One primary, secondaries that copy its oplog, and write and read concerns that decide what survives a failover.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="nsmongo"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The application writes to the primary, which records an oplog entry that two secondaries tail; the write is acknowledged by a majority; a report reads from a secondary; the primary fails, a secondary wins an election and the driver retries the write."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="nsredis"><div class="wrap">
+<h2>Redis: cache and data-structure server</h2>
+<p class="lede">An in-memory store that is usually a cache, sometimes much more, and occasionally the cause of an outage when its trade-offs are forgotten.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="nsredis"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The application misses in Redis, reads the database and fills the cache with a TTL; Redis also serves sorted sets and other structures, persists to RDB and AOF, replicates asynchronously, and evicts keys when memory is full."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>The families compared</h3><div class="tbl"><table><thead><tr><th>Family</th><th>Examples</th><th>Data model</th><th>Typical use</th><th>Watch out for</th></tr></thead><tbody><tr><td>Key-value</td><td>Redis, Valkey, DynamoDB, etcd</td><td>Key → value (DynamoDB: partition + sort key)</td><td>Sessions, caches, carts, counters, config</td><td>Every access needs the key; hot keys</td></tr><tr><td>Document</td><td>MongoDB, Couchbase, Firestore, Cosmos DB</td><td>JSON-like documents with secondary indexes</td><td>Catalogues, content, user profiles</td><td>Unbounded arrays; documents growing without limit</td></tr><tr><td>Wide-column</td><td>Cassandra, ScyllaDB, HBase, Bigtable</td><td>Partition key + sorted clustering columns</td><td>Time series, events, IoT, messaging at huge write volume</td><td>Query-first modelling; tombstones; large partitions</td></tr><tr><td>Graph</td><td>Neo4j, Amazon Neptune, Memgraph</td><td>Nodes and relationships with properties</td><td>Recommendations, fraud rings, network and identity graphs</td><td>Scaling writes across many machines</td></tr><tr><td>Search and vector</td><td>Elasticsearch, OpenSearch, vector databases</td><td>Inverted indexes, embeddings</td><td>Full-text and semantic search</td><td>Usually a secondary copy, not the source of truth</td></tr></tbody></table></div></div><div><h3>Cassandra consistency levels (RF = 3)</h3><div class="tbl"><table><thead><tr><th>Level</th><th>Replicas that must answer</th><th>Use</th></tr></thead><tbody><tr><td>ONE</td><td>1</td><td>Lowest latency; may read stale data</td></tr><tr><td>QUORUM</td><td>2 of 3 (across all data centres)</td><td>Strong when used for both reads and writes</td></tr><tr><td>LOCAL_QUORUM</td><td>Majority in the local data centre</td><td>The usual production choice for multi-region</td></tr><tr><td>EACH_QUORUM</td><td>Majority in every data centre</td><td>Writes that must be in every region at once</td></tr><tr><td>ALL</td><td>3</td><td>Rarely: any one node down fails the request</td></tr><tr><td>SERIAL / LOCAL_SERIAL</td><td>Paxos round on a majority</td><td>Lightweight transactions (IF …)</td></tr></tbody></table></div></div><div><h3>CAP and PACELC</h3><p><strong>CAP:</strong> during a network partition (P) a system must give up either consistency (C) or availability (A). Since partitions cannot be ruled out, the real choice is what happens during one.</p><p><strong>PACELC</strong> adds the everyday case: else (E), when the network is fine, you still trade latency (L) against consistency (C).</p><div class="tbl"><table><thead><tr><th>System</th><th>On partition</th><th>Otherwise</th></tr></thead><tbody><tr><td>Cassandra, DynamoDB (default)</td><td>Stay available</td><td>Favour latency; tunable</td></tr><tr><td>MongoDB (majority)</td><td>Minority side stops taking writes</td><td>Favour consistency</td></tr><tr><td>Spanner, CockroachDB</td><td>Stay consistent</td><td>Pay latency for consensus</td></tr></tbody></table></div></div><div><h3>A Cassandra table and query (CQL)</h3><div class="codebox"><pre><code>CREATE TABLE readings_by_device (
+  device_id  int,
+  day        date,          -- bucket keeps partitions bounded
+  ts         timestamp,
+  value      double,
+  PRIMARY KEY ((device_id, day), ts)
+) WITH CLUSTERING ORDER BY (ts DESC)
+  AND default_time_to_live = 7776000;   -- 90 days, sample value
+
+-- one partition, one sequential read
+SELECT ts, value FROM readings_by_device
+ WHERE device_id = 17 AND day = &#x27;2026-12-11&#x27;
+   AND ts &gt; &#x27;2026-12-11 10:00:00&#x27;
+ LIMIT 500;</code></pre></div></div><div><h3>MongoDB: write and read concerns (Node.js driver)</h3><div class="codebox"><pre><code>const client = new MongoClient(uri, {
+  writeConcern: { w: &quot;majority&quot;, wtimeoutMS: 5000 },
+  readConcern:  { level: &quot;majority&quot; },
+  retryWrites: true
+});
+const orders = client.db(&quot;shop&quot;).collection(&quot;orders&quot;);
+await orders.insertOne({ _id: orderId, customerId, items, total });
+
+// read-your-writes across replicas
+const session = client.startSession({ causalConsistency: true });
+await orders.findOne({ _id: orderId }, { session, readPreference: &quot;secondaryPreferred&quot; });</code></pre></div></div><div><h3>Redis commands worth knowing</h3><div class="tbl"><table><thead><tr><th>Need</th><th>Command</th></tr></thead><tbody><tr><td>Cache with expiry</td><td><code>SET key value EX 300</code></td></tr><tr><td>Distributed lock (single node)</td><td><code>SET lock:job42 token NX PX 30000</code></td></tr><tr><td>Counter / rate limit</td><td><code>INCR</code> + <code>EXPIRE</code>, or a Lua script</td></tr><tr><td>Leaderboard</td><td><code>ZADD</code>, <code>ZINCRBY</code>, <code>ZRANGE … REV LIMIT</code></td></tr><tr><td>Work queue with consumer groups</td><td><code>XADD</code>, <code>XREADGROUP</code>, <code>XACK</code></td></tr><tr><td>Find big keys safely</td><td><code>redis-cli --bigkeys</code> (uses SCAN, never <code>KEYS *</code>)</td></tr></tbody></table></div></div><div><h3>Choosing: a short checklist</h3><ul><li>Start with PostgreSQL or another relational database unless a workload clearly needs something else.</li><li>Write down the access patterns first; NoSQL models are designed from queries, not entities.</li><li>Huge write rates, multi-region active-active, time series: wide-column (Cassandra, ScyllaDB) or DynamoDB.</li><li>Nested, varied objects read whole: a document store, or JSONB in PostgreSQL.</li><li>Deep relationship traversal: a graph database, usually beside your main database.</li><li>Caching and ephemeral state: Redis or Valkey, with TTLs and a clear eviction policy.</li><li>Licensing: Redis 8 is available under AGPLv3 again; Valkey is the BSD-licensed Linux Foundation fork.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://cassandra.apache.org/doc/latest/">Apache Cassandra documentation</a></li><li><a href="https://cassandra.apache.org/_/download.html">Apache Cassandra: download page and supported versions</a></li><li><a href="https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf">DeCandia et al.: Dynamo, Amazon’s highly available key-value store (2007)</a></li><li><a href="https://www.mongodb.com/docs/manual/release-notes/9.0/">MongoDB 9.0 release notes</a></li><li><a href="https://www.mongodb.com/docs/manual/replication/">MongoDB: Replication, write concern and read concern</a></li><li><a href="https://redis.io/docs/latest/">Redis documentation</a></li><li><a href="https://valkey.io/">Valkey</a></li><li><a href="https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf">Daniel Abadi: Consistency tradeoffs in modern distributed database system design (PACELC)</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for PostgreSQL 18, SQL Server 2025, MySQL 8 and MongoDB 8; checked in December 2026. <a href="databases.html#nosql">Database series: NoSQL databases</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

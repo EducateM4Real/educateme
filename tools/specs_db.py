@@ -286,3 +286,84 @@ def in_transaction(conn, work, attempts=5):
   ('SQL Server: Transaction locking and row versioning guide', 'https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide'),
   ('Berenson et al.: A Critique of ANSI SQL Isolation Levels', 'https://arxiv.org/abs/cs/0701157'),
   ('microservices.io: Saga and Transactional outbox patterns', 'https://microservices.io/patterns/data/saga.html')]))
+
+
+SPECS6.append(dict(file='db-nosql.html', anchor='nosql', chname='NoSQL databases', tab='NoSQL Internals',
+ title='Deep dive: how NoSQL databases work',
+ lede='The machinery behind the main NoSQL families: the LSM-tree storage engine used by Cassandra, ScyllaDB and RocksDB; how a Dynamo-style ring places data and uses quorums; how a MongoDB replica set keeps writes safe through a failover; and Redis as cache and data-structure server. Data modeling for these stores is covered in the data modeling deep dive.',
+ diagrams=[
+  ('nslsm', 'LSM trees: fast writes, merged reads', 'Most write-heavy NoSQL stores never update data in place. They log, buffer in memory, flush sorted immutable files, and merge them later.',
+   'A write is appended to the commit log and inserted into the memtable, which is flushed to an SSTable; a read checks the memtable, uses Bloom filters to skip files and merges versions; compaction merges SSTables in the background.'),
+  ('nsring', 'Rings, replicas and quorums (Cassandra, Dynamo style)', 'No leader, no single point of failure: any node coordinates, consistent hashing places the data, and you choose per request how many replicas must answer.',
+   'A coordinator hashes the partition key to a token, writes to three replicas, succeeds with two acknowledgements while one node is down, stores a hint, reads from two replicas, replays the hint, and uses Paxos for a compare-and-set.'),
+  ('nsmongo', 'MongoDB replica sets', 'One primary, secondaries that copy its oplog, and write and read concerns that decide what survives a failover.',
+   'The application writes to the primary, which records an oplog entry that two secondaries tail; the write is acknowledged by a majority; a report reads from a secondary; the primary fails, a secondary wins an election and the driver retries the write.'),
+  ('nsredis', 'Redis: cache and data-structure server', 'An in-memory store that is usually a cache, sometimes much more, and occasionally the cause of an outage when its trade-offs are forgotten.',
+   'The application misses in Redis, reads the database and fills the cache with a TTL; Redis also serves sorted sets and other structures, persists to RDB and AOF, replicates asynchronously, and evicts keys when memory is full.')],
+ ref=box('The families compared', tbl(['Family', 'Examples', 'Data model', 'Typical use', 'Watch out for'], [
+   ['Key-value', 'Redis, Valkey, DynamoDB, etcd', 'Key → value (DynamoDB: partition + sort key)', 'Sessions, caches, carts, counters, config', 'Every access needs the key; hot keys'],
+   ['Document', 'MongoDB, Couchbase, Firestore, Cosmos DB', 'JSON-like documents with secondary indexes', 'Catalogues, content, user profiles', 'Unbounded arrays; documents growing without limit'],
+   ['Wide-column', 'Cassandra, ScyllaDB, HBase, Bigtable', 'Partition key + sorted clustering columns', 'Time series, events, IoT, messaging at huge write volume', 'Query-first modelling; tombstones; large partitions'],
+   ['Graph', 'Neo4j, Amazon Neptune, Memgraph', 'Nodes and relationships with properties', 'Recommendations, fraud rings, network and identity graphs', 'Scaling writes across many machines'],
+   ['Search and vector', 'Elasticsearch, OpenSearch, vector databases', 'Inverted indexes, embeddings', 'Full-text and semantic search', 'Usually a secondary copy, not the source of truth']]), wide=True)
+  + box('Cassandra consistency levels (RF = 3)', tbl(['Level', 'Replicas that must answer', 'Use'], [
+   ['ONE', '1', 'Lowest latency; may read stale data'],
+   ['QUORUM', '2 of 3 (across all data centres)', 'Strong when used for both reads and writes'],
+   ['LOCAL_QUORUM', 'Majority in the local data centre', 'The usual production choice for multi-region'],
+   ['EACH_QUORUM', 'Majority in every data centre', 'Writes that must be in every region at once'],
+   ['ALL', '3', 'Rarely: any one node down fails the request'],
+   ['SERIAL / LOCAL_SERIAL', 'Paxos round on a majority', 'Lightweight transactions (IF …)']]))
+  + box('CAP and PACELC', '<p><strong>CAP:</strong> during a network partition (P) a system must give up either consistency (C) or availability (A). Since partitions cannot be ruled out, the real choice is what happens during one.</p><p><strong>PACELC</strong> adds the everyday case: else (E), when the network is fine, you still trade latency (L) against consistency (C).</p>' + tbl(['System', 'On partition', 'Otherwise'], [
+   ['Cassandra, DynamoDB (default)', 'Stay available', 'Favour latency; tunable'],
+   ['MongoDB (majority)', 'Minority side stops taking writes', 'Favour consistency'],
+   ['Spanner, CockroachDB', 'Stay consistent', 'Pay latency for consensus']]))
+  + box('A Cassandra table and query (CQL)', code('''
+CREATE TABLE readings_by_device (
+  device_id  int,
+  day        date,          -- bucket keeps partitions bounded
+  ts         timestamp,
+  value      double,
+  PRIMARY KEY ((device_id, day), ts)
+) WITH CLUSTERING ORDER BY (ts DESC)
+  AND default_time_to_live = 7776000;   -- 90 days, sample value
+
+-- one partition, one sequential read
+SELECT ts, value FROM readings_by_device
+ WHERE device_id = 17 AND day = '2026-12-11'
+   AND ts > '2026-12-11 10:00:00'
+ LIMIT 500;'''))
+  + box('MongoDB: write and read concerns (Node.js driver)', code('''
+const client = new MongoClient(uri, {
+  writeConcern: { w: "majority", wtimeoutMS: 5000 },
+  readConcern:  { level: "majority" },
+  retryWrites: true
+});
+const orders = client.db("shop").collection("orders");
+await orders.insertOne({ _id: orderId, customerId, items, total });
+
+// read-your-writes across replicas
+const session = client.startSession({ causalConsistency: true });
+await orders.findOne({ _id: orderId }, { session, readPreference: "secondaryPreferred" });'''))
+  + box('Redis commands worth knowing', tbl(['Need', 'Command'], [
+   ['Cache with expiry', '<code>SET key value EX 300</code>'],
+   ['Distributed lock (single node)', '<code>SET lock:job42 token NX PX 30000</code>'],
+   ['Counter / rate limit', '<code>INCR</code> + <code>EXPIRE</code>, or a Lua script'],
+   ['Leaderboard', '<code>ZADD</code>, <code>ZINCRBY</code>, <code>ZRANGE … REV LIMIT</code>'],
+   ['Work queue with consumer groups', '<code>XADD</code>, <code>XREADGROUP</code>, <code>XACK</code>'],
+   ['Find big keys safely', '<code>redis-cli --bigkeys</code> (uses SCAN, never <code>KEYS *</code>)']]))
+  + box('Choosing: a short checklist', ul([
+   'Start with PostgreSQL or another relational database unless a workload clearly needs something else.',
+   'Write down the access patterns first; NoSQL models are designed from queries, not entities.',
+   'Huge write rates, multi-region active-active, time series: wide-column (Cassandra, ScyllaDB) or DynamoDB.',
+   'Nested, varied objects read whole: a document store, or JSONB in PostgreSQL.',
+   'Deep relationship traversal: a graph database, usually beside your main database.',
+   'Caching and ephemeral state: Redis or Valkey, with TTLs and a clear eviction policy.',
+   'Licensing: Redis 8 is available under AGPLv3 again; Valkey is the BSD-licensed Linux Foundation fork.'])),
+ sources=[('Apache Cassandra documentation', 'https://cassandra.apache.org/doc/latest/'),
+  ('Apache Cassandra: download page and supported versions', 'https://cassandra.apache.org/_/download.html'),
+  ('DeCandia et al.: Dynamo, Amazon’s highly available key-value store (2007)', 'https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf'),
+  ('MongoDB 9.0 release notes', 'https://www.mongodb.com/docs/manual/release-notes/9.0/'),
+  ('MongoDB: Replication, write concern and read concern', 'https://www.mongodb.com/docs/manual/replication/'),
+  ('Redis documentation', 'https://redis.io/docs/latest/'),
+  ('Valkey', 'https://valkey.io/'),
+  ('Daniel Abadi: Consistency tradeoffs in modern distributed database system design (PACELC)', 'https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf')]))

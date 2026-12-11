@@ -1853,5 +1853,135 @@ kfklag:{
  {a:'alert',b:'cons',m:'rebalancing again?',mark:{cons:'warn'},h:'A rebalance loop',p:'If one poll batch takes longer than max.poll.interval.ms, the consumer is removed, the group rebalances, and the cycle repeats. Lower max.poll.records or speed up processing; look for "leaving group" in the logs.'},
  {ph:'Fix'},
  {a:'fix',b:'cons',m:'consumers ≤ partitions',mark:{cons:'',hot:'',slow:''},h:'Scaling has a ceiling',p:'More consumers help only up to the partition count. Adding partitions later remaps keys to partitions, which breaks per-key ordering during the change, so size partition counts up front.'}
+ ]},
+nosql:{
+ nodes:{app:{x:8,y:160,w:150,h:62,t:'Application',s:'one product'},sql:{x:8,y:310,w:150,h:62,t:'PostgreSQL',s:'orders and payments'},kv:{x:300,y:30,w:300,h:62,t:'Key-value: Redis, DynamoDB',s:'sessions, carts, caches'},doc:{x:300,y:130,w:300,h:62,t:'Document: MongoDB',s:'product catalogue'},wide:{x:300,y:230,w:300,h:62,t:'Wide-column: Cassandra',s:'device events by time'},graph:{x:300,y:330,w:300,h:62,t:'Graph: Neo4j',s:'recommendations'}},
+ steps:[
+ {ph:'Four shapes of data'},
+ {a:'app',b:'kv',m:'GET cart:7731',h:'Key-value: one key, one value',p:'The simplest model: a value found by its key, and nothing else. Redis keeps everything in memory for sub-millisecond reads; DynamoDB adds a sort key so one partition can hold an ordered set of items.'},
+ {a:'app',b:'doc',m:'find({sku: "B-1042"})',h:'Document: the object as it is',p:'A JSON-like document holds a whole product with its variants and specifications nested inside. Documents in one collection can have different fields, and secondary indexes let you query any of them.'},
+ {a:'app',b:'wide',m:'WHERE device = 17 AND ts > ?',h:'Wide-column: writes and time ranges',p:'Rows are grouped by a partition key and sorted by clustering columns inside it, so “the last hour for device 17” is one sequential read on one node. Cassandra and ScyllaDB absorb very high write rates across data centres.'},
+ {a:'app',b:'graph',m:'MATCH (p)<-[:BOUGHT]-()-[:BOUGHT]->(r)',h:'Graph: relationships first',p:'Nodes store direct pointers to their relationships, so following “people who bought this also bought” several hops deep costs per hop, not per table size. Queries that would need many self-joins in SQL stay fast.'},
+ {ph:'What they trade'},
+ {a:'app',b:'wide',m:'no joins, no ad-hoc queries',mark:{wide:'warn'},h:'Queries are designed up front',p:'Most NoSQL stores make you shape data around the queries you will run (the data modeling chapter shows how). A new question later often means a new table or index and a backfill. That is the price of predictable speed at scale.'},
+ {a:'app',b:'doc',m:'add nodes, not bigger ones',mark:{wide:''},h:'Built to scale out',p:'They partition data by key across many machines and replicate each piece, and many let you choose per request between consistency and latency. The deep dive shows the machinery.'},
+ {a:'app',b:'sql',m:'JOIN, ACID, ad-hoc SQL',mark:{sql:'lead'},h:'Relational is still the default',p:'Most systems keep a relational database as the system of record and add a NoSQL store where one workload needs it: polyglot persistence. PostgreSQL’s JSONB covers many document needs without a second database.'}
+ ]},
+nslsm:{
+ nodes:{client:{x:8,y:44,w:150,h:62,t:'Write',s:'reading 9.7 for device 17'},log:{x:220,y:44,w:170,h:62,t:'Commit log',s:'append only'},mem:{x:470,y:44,w:200,h:62,t:'Memtable',s:'sorted, in memory'},read:{x:8,y:190,w:150,h:62,t:'Read',s:'device 17, last hour'},bloom:{x:220,y:190,w:170,h:62,t:'Bloom filters',s:'one per SSTable'},sst:{x:470,y:190,w:200,h:62,t:'SSTables',s:'immutable sorted files'},comp:{x:470,y:330,w:200,h:62,t:'Compaction',s:'merge, drop old versions'}},
+ steps:[
+ {ph:'Write path'},
+ {a:'client',b:'log',m:'append mutation',h:'Log first',p:'Every write is appended to a commit log so it survives a crash. Sequential appends are cheap, even on slow disks.'},
+ {a:'log',b:'mem',m:'insert in key order',h:'Then memory, then done',p:'The write goes into the memtable, a sorted in-memory structure, and is acknowledged. There is no read before write: updates are just newer entries, and deletes are entries called tombstones.'},
+ {a:'mem',b:'sst',m:'flush when full',h:'Flush to an immutable file',p:'A full memtable is written out in one sequential pass as a sorted string table (SSTable), and its commit-log segment can be dropped. SSTables are never modified afterwards. This design is a log-structured merge tree (LSM tree).'},
+ {ph:'Read path'},
+ {a:'read',b:'mem',m:'newest data first',h:'Check memory',p:'The most recent writes may still be in the memtable.'},
+ {a:'read',b:'bloom',m:'which files might hold it?',h:'Bloom filters skip files',p:'A partition can be spread over several SSTables. Each file has a small in-memory Bloom filter that answers “definitely not here” or “maybe”, so most files are never opened.'},
+ {a:'bloom',b:'sst',m:'read 2 of 9 files',h:'Merge the versions',p:'An index points into the remaining files and, per cell, the newest timestamp wins. The more files a read has to touch, the slower it is: read amplification.'},
+ {ph:'Housekeeping'},
+ {a:'sst',b:'comp',m:'merge 4 small files',mark:{comp:'lead'},h:'Compaction',p:'In the background, SSTables are merged, older versions discarded and tombstones purged after gc_grace_seconds (10 days by default). Strategies trade write cost against read cost; Cassandra 5.0’s Unified Compaction Strategy adapts between them. RocksDB, ScyllaDB and HBase work the same way.'}
+ ]},
+nsring:{
+ nodes:{client:{x:8,y:190,w:150,h:62,t:'Client',s:'consistency QUORUM'},coord:{x:220,y:190,w:170,h:62,t:'Coordinator',s:'any node'},hint:{x:220,y:330,w:170,h:62,t:'Hint store',s:'on the coordinator'},n1:{x:470,y:30,w:200,h:56,t:'Node A',s:'not a replica'},n2:{x:470,y:110,w:200,h:56,t:'Node B',s:'replica 1 of 3'},n3:{x:470,y:190,w:200,h:56,t:'Node C',s:'replica 2 of 3'},n4:{x:470,y:270,w:200,h:56,t:'Node D',s:'replica 3 of 3'},n5:{x:470,y:350,w:200,h:56,t:'Node E',s:'not a replica'}},
+ steps:[
+ {ph:'Where does the key live?'},
+ {a:'client',b:'coord',m:'INSERT … device 17',h:'Any node can coordinate',p:'There is no leader. A token-aware driver sends the request straight to a node that holds the data, which then coordinates it.'},
+ {a:'coord',b:'n2',m:'murmur3(17) → token',h:'Consistent hashing',p:'The partition key is hashed to a token on a ring. Each node owns many small token ranges (virtual nodes); the owner and the next distinct nodes around the ring, in different racks, hold the replicas. A new node takes a little range from everyone instead of half of one node.'},
+ {ph:'A quorum write'},
+ {a:'coord',b:'n2',m:'write',also:[['coord','n3','write'],['coord','n4','write']],h:'Send to every replica',p:'With replication factor 3, the coordinator writes to all three replicas in parallel.'},
+ {a:'n2',b:'coord',m:'ack',also:[['n3','coord','ack']],mark:{n4:'bad'},h:'Two of three is enough',p:'QUORUM needs a majority: 2 of 3. Node D is down, but the write still succeeds. With consistency ONE it would need just one ack; with ALL, D would fail the write.'},
+ {a:'coord',b:'hint',m:'hint for node D',h:'Hinted handoff',p:'The coordinator stores the missed write as a hint and replays it when D comes back, if that happens within max_hint_window (3 hours by default). Longer outages need repair.'},
+ {ph:'A quorum read'},
+ {a:'coord',b:'n3',m:'read data',also:[['coord','n2','read digest']],h:'Read two replicas',p:'A QUORUM read asks one replica for the data and another for a digest of it. Because 2 + 2 > 3, every read quorum overlaps every write quorum, so the read sees the latest quorum write. The rule is R + W > N.'},
+ {a:'hint',b:'n4',m:'replay hint',mark:{n4:''},h:'Healing',p:'Hints are replayed, replicas that disagree on a read are fixed (read repair), and scheduled anti-entropy repair compares Merkle trees. Cassandra 5.0.8 can schedule that repair itself.'},
+ {ph:'When last-write-wins is not enough'},
+ {a:'client',b:'coord',m:'INSERT … IF NOT EXISTS',h:'Lightweight transactions',p:'Normal writes resolve conflicts by timestamp: the last write wins. Compare-and-set (IF NOT EXISTS, IF balance = …) runs Paxos on one partition and costs several round trips. Cassandra 6.0, still in pre-release, adds Accord for ACID transactions across partitions.'}
+ ]},
+nsmongo:{
+ nodes:{oplog:{x:220,y:44,w:170,h:62,t:'Oplog',s:'capped log of changes'},s1:{x:470,y:44,w:200,h:62,t:'Secondary 1',s:'zone b'},app:{x:8,y:190,w:150,h:62,t:'Application',s:'driver'},pri:{x:220,y:190,w:170,h:62,t:'Primary',s:'accepts writes'},rpt:{x:8,y:330,w:150,h:62,t:'Report job',s:'reads from secondaries'},s2:{x:470,y:330,w:200,h:62,t:'Secondary 2',s:'zone c'}},
+ steps:[
+ {ph:'A majority write'},
+ {a:'app',b:'pri',m:'insertOne(order)',h:'Every write goes to the primary',p:'A replica set is usually three members in three zones. The driver discovers which member is primary and sends all writes there.'},
+ {a:'pri',b:'oplog',m:'oplog entry',h:'The oplog',p:'The change is recorded as an idempotent entry in the oplog, a capped collection that works like a logical write-ahead log for the whole set.'},
+ {a:'s1',b:'pri',m:'tail the oplog',also:[['s2','pri','tail the oplog']],h:'Secondaries pull',p:'Each secondary tails the primary’s oplog and applies the entries in order.'},
+ {a:'pri',b:'app',m:'ack, w: "majority"',h:'Acknowledged by a majority',p:'With write concern majority, the default since MongoDB 5.0, the primary waits until 2 of 3 members have the write, so it survives a failover. w: 1 is faster, but a failover can roll it back.'},
+ {ph:'Reads'},
+ {a:'rpt',b:'s2',m:'readPreference: secondary',h:'Reads can go to secondaries',p:'Reports can be offloaded to secondaries, which may be slightly behind. readConcern “majority” returns only data that cannot be rolled back, and causally consistent sessions let a client read its own writes.'},
+ {ph:'Failover'},
+ {a:'s1',b:'s2',m:'election: vote for me',mark:{pri:'bad',s1:'lead'},h:'The primary fails',p:'Members heartbeat every 2 seconds. After 10 seconds without the primary, a secondary calls an election (a Raft-like protocol) and the most up-to-date member wins, typically within about 12 seconds.'},
+ {a:'app',b:'s1',m:'retry once',h:'Retryable writes',p:'Drivers retry a write once on the new primary automatically, and the server de-duplicates it. Multi-document transactions also work across a replica set or a sharded cluster, but keep them short.'}
+ ]},
+nsredis:{
+ nodes:{ds:{x:220,y:44,w:170,h:62,t:'Data structures',s:'hash, sorted set, stream…'},aof:{x:470,y:44,w:200,h:62,t:'RDB and AOF',s:'optional persistence'},app:{x:8,y:190,w:150,h:62,t:'Application',s:'cache-aside'},redis:{x:220,y:190,w:170,h:62,t:'Redis primary',s:'everything in RAM'},rep:{x:470,y:190,w:200,h:62,t:'Replica',s:'asynchronous copy'},db:{x:220,y:330,w:170,h:62,t:'Database',s:'source of truth'},evict:{x:470,y:330,w:200,h:62,t:'Eviction',s:'at maxmemory'}},
+ steps:[
+ {ph:'Cache-aside'},
+ {a:'app',b:'redis',m:'GET product:1042',h:'Check the cache first',p:'Commands run one at a time on an in-memory dataset, so a typical read takes well under a millisecond.'},
+ {a:'redis',b:'app',m:'(nil): a miss',h:'A miss',p:'The key is not there: first request, expired, or evicted.'},
+ {a:'app',b:'db',m:'SELECT … WHERE id = 1042',h:'Go to the database',p:'The database stays the source of truth; the cache only holds copies.'},
+ {a:'app',b:'redis',m:'SET product:1042 … EX 300',h:'Fill the cache with a TTL',p:'The TTL bounds how stale an entry can get. On updates, write the database and then delete the key. Add random jitter to TTLs so keys do not expire together, and let only one request rebuild a hot key, to avoid a stampede.'},
+ {ph:'More than a cache'},
+ {a:'redis',b:'ds',m:'ZINCRBY leaderboard 10 u42',h:'Data structures with atomic commands',p:'Hashes, lists, sets, sorted sets and streams, and since Redis 8 also JSON, time series, probabilistic structures and vector sets. Rate limiters, leaderboards, queues and locks are a few atomic commands each.'},
+ {ph:'Durability and memory'},
+ {a:'redis',b:'aof',m:'fsync every second',h:'Persistence is optional',p:'RDB snapshots and an append-only file (appendfsync everysec) let a restart reload the data, losing at most about a second of writes. Pure caches often turn persistence off.'},
+ {a:'redis',b:'rep',m:'replication stream',h:'Asynchronous replicas',p:'Replicas get a stream of changes asynchronously. Sentinel, or Redis Cluster with its 16,384 hash slots, promotes a replica when the primary fails, and the last few writes can be lost.'},
+ {a:'redis',b:'evict',m:'maxmemory reached',mark:{evict:'warn'},h:'When memory runs out',p:'The eviction policy decides. allkeys-lru or allkeys-lfu suit caches; noeviction, the default, suits data you cannot lose and makes writes fail instead.'}
+ ]},
+dsscale:{
+ nodes:{user:{x:8,y:44,w:150,h:62,t:'Users',s:'browser and mobile'},lb:{x:220,y:44,w:170,h:62,t:'Load balancer',s:'TLS, health checks'},cache:{x:470,y:44,w:200,h:62,t:'Cache',s:'Redis or Valkey'},cdn:{x:8,y:190,w:150,h:62,t:'CDN',s:'edge caches'},apps:{x:220,y:190,w:170,h:62,t:'App servers × N',s:'stateless, autoscaled'},db:{x:470,y:190,w:200,h:62,t:'Primary database',s:'all writes'},queue:{x:8,y:330,w:150,h:62,t:'Queue',s:'emails, thumbnails'},worker:{x:220,y:330,w:170,h:62,t:'Workers',s:'scale on queue depth'},replica:{x:470,y:330,w:200,h:62,t:'Read replicas',s:'slightly behind'}},
+ steps:[
+ {ph:'One request through a scaled-out service'},
+ {a:'user',b:'cdn',m:'GET /app.js',h:'Static content from the edge',p:'A CDN serves images, scripts and cacheable pages from a location near the user. Much of the traffic never reaches your servers.'},
+ {a:'user',b:'lb',m:'GET /api/orders',h:'A load balancer spreads requests',p:'It terminates TLS and sends each request to a healthy server (round robin, least outstanding requests). Health checks take failing servers out of rotation within seconds.'},
+ {a:'lb',b:'apps',m:'to server 3 of 8',h:'Stateless servers scale horizontally',p:'No session state lives on a server: it is in a signed token or a shared store. Any server can take any request, so the group autoscales on CPU or request rate, and losing a server loses nothing.'},
+ {a:'apps',b:'cache',m:'GET orders:u42',h:'Cache the hot reads',p:'A small set of keys usually gets most reads. A cache in front of the database cuts latency and load; staleness is bounded by TTLs and invalidation.'},
+ {a:'apps',b:'replica',m:'SELECT … (cache miss)',h:'Scale reads with replicas',p:'Read replicas take read traffic. They lag slightly, so a user who just wrote something should read it from the primary (read-your-writes).'},
+ {a:'apps',b:'db',m:'INSERT order',h:'Writes go to one primary',p:'When one primary cannot take the write load or the data size, the next step is sharding (database series, chapter 8).'},
+ {ph:'Slow work off the request path'},
+ {a:'apps',b:'queue',m:'enqueue: send receipt',h:'Defer what can wait',p:'Emails, image processing and reports go on a queue (messaging series) and the request returns at once.'},
+ {a:'queue',b:'worker',m:'next job',h:'Workers scale separately',p:'Workers pull jobs at their own pace and scale on queue depth, so a burst of uploads never slows the API.'}
+ ]},
+dsraft:{
+ nodes:{client:{x:8,y:190,w:150,h:62,t:'Client',s:'SET x = 5'},n1:{x:220,y:190,w:170,h:62,t:'Node 1',s:'leader, term 4'},sm:{x:220,y:330,w:170,h:62,t:'State machine',s:'applies committed entries'},n2:{x:470,y:44,w:200,h:56,t:'Node 2',s:'follower'},n3:{x:470,y:130,w:200,h:56,t:'Node 3',s:'follower'},n4:{x:470,y:216,w:200,h:56,t:'Node 4',s:'follower'},n5:{x:470,y:302,w:200,h:56,t:'Node 5',s:'follower'}},
+ init:{n1:'lead'},
+ steps:[
+ {ph:'Log replication'},
+ {a:'client',b:'n1',m:'SET x = 5',h:'Only the leader accepts writes',p:'Raft keeps a replicated log on an odd number of servers, usually 3 or 5. Clients send commands to the leader; followers redirect them.'},
+ {a:'n1',b:'n2',m:'AppendEntries #7',also:[['n1','n3','AppendEntries #7'],['n1','n4','AppendEntries #7'],['n1','n5','AppendEntries #7']],h:'Replicate the entry',p:'The leader appends the command to its own log and sends it to every follower, together with its term and the previous entry, so a follower can detect a gap.'},
+ {a:'n2',b:'n1',m:'success',also:[['n3','n1','success']],h:'A majority commits it',p:'With five nodes, three copies (the leader plus two followers) are a majority. The entry is now committed: it survives any two failures.'},
+ {a:'n1',b:'sm',m:'apply entry 7',h:'Apply in log order',p:'Every node applies committed entries to its state machine in the same order, so all copies end in the same state.'},
+ {a:'n1',b:'client',m:'OK',h:'Then reply',p:'The client hears success only after the commit. That is why consensus writes cost at least one round trip to a majority.'},
+ {ph:'Leader failure'},
+ {a:'n2',b:'n3',m:'RequestVote, term 5',also:[['n2','n4','RequestVote, term 5']],mark:{n1:'bad',n2:'warn'},h:'An election',p:'Followers expect regular heartbeats. The one whose randomized timeout runs out first becomes a candidate, increments the term and asks for votes. Nodes vote only for a candidate whose log is at least as up to date as their own.'},
+ {a:'n3',b:'n2',m:'vote granted',also:[['n4','n2','vote granted']],mark:{n2:'lead'},h:'A majority wins',p:'With three of five votes, node 2 leads term 5, and it already holds every committed entry. If node 1 returns, it sees the higher term and steps down.'},
+ {ph:'Network partitions'},
+ {a:'n4',b:'n5',m:'network partition',mark:{n5:'off'},h:'A minority cannot make progress',p:'Nodes cut off in a minority cannot elect a leader or commit, so they cannot diverge: Raft chooses consistency over availability. etcd, Consul, Kafka’s KRaft and CockroachDB use Raft; ZooKeeper uses the similar Zab.'}
+ ]},
+dsresil:{
+ nodes:{bulk:{x:220,y:44,w:170,h:62,t:'Bulkheads',s:'one pool per dependency'},pay:{x:470,y:44,w:200,h:62,t:'Payments API',s:'healthy'},client:{x:8,y:190,w:150,h:62,t:'Checkout service',s:'calls dependencies'},retry:{x:220,y:190,w:170,h:62,t:'Timeout and retry',s:'backoff with jitter'},rec:{x:470,y:190,w:200,h:62,t:'Recommendations',s:'normally 50 ms'},cb:{x:220,y:330,w:170,h:62,t:'Circuit breaker',s:'closed'},fb:{x:470,y:330,w:200,h:62,t:'Fallback',s:'popular items list'}},
+ steps:[
+ {ph:'Defaults that prevent outages'},
+ {a:'client',b:'bulk',m:'payments 20, recs 10',h:'Bulkheads',p:'Give each dependency its own connection pool or concurrency limit. A slow dependency can then exhaust only its own slots, never the ones payments needs.'},
+ {a:'bulk',b:'pay',m:'POST /charge, timeout 800 ms',h:'A timeout on every call',p:'Without one, a hung dependency holds a thread and a connection for ever, and enough of them take the caller down too. Derive timeouts from the user-facing deadline and pass the remaining budget downstream.'},
+ {ph:'A dependency degrades'},
+ {a:'client',b:'retry',m:'GET /recs',h:'Policies wrap each call',p:'Libraries such as Resilience4j (Java) and Polly (.NET), or a service mesh, apply the same policies to every outbound call.'},
+ {a:'retry',b:'rec',m:'no answer in 300 ms',mark:{rec:'bad'},h:'The timeout cuts it short',p:'Recommendations suddenly takes seconds. Each call is abandoned after 300 ms instead of piling up.'},
+ {a:'retry',b:'rec',m:'retry after 200 ms ± jitter',h:'Retry, carefully',p:'Retry only transient errors and only idempotent calls (or calls with an idempotency key), a few times, with exponential backoff and random jitter so clients do not retry in lockstep. A retry budget, such as 10% of traffic, prevents retry storms that keep a struggling service down.'},
+ {a:'client',b:'cb',m:'error rate 60%',mark:{cb:'bad'},h:'The circuit opens',p:'Once failures cross a threshold, the breaker opens: calls fail immediately for a cool-down period, without touching the dependency, which gets room to recover.'},
+ {a:'cb',b:'fb',m:'serve popular items',h:'Degrade gracefully',p:'Show a generic list instead of personalised recommendations. A partial page beats an error page, and checkout keeps working.'},
+ {a:'cb',b:'rec',m:'half-open: one trial call',mark:{cb:'',rec:''},h:'Half-open, then closed',p:'After the cool-down a few trial calls are let through. If they succeed the breaker closes again; if not, it reopens.'}
+ ]},
+dsrate:{
+ nodes:{clients:{x:8,y:44,w:150,h:62,t:'Clients',s:'API key k_93'},redis:{x:220,y:44,w:170,h:62,t:'Redis',s:'token buckets'},gw:{x:220,y:190,w:170,h:62,t:'API gateway',s:'rate limiter'},svc:{x:470,y:190,w:200,h:62,t:'Orders service',s:'about 2,000 req/s'},bot:{x:8,y:330,w:150,h:62,t:'Runaway script',s:'1,000 req/s'},shed:{x:470,y:330,w:200,h:62,t:'Load shedder',s:'low priority first'}},
+ steps:[
+ {ph:'A token bucket per client'},
+ {a:'clients',b:'gw',m:'POST /orders',h:'Every request passes the limiter',p:'Limits sit at the edge, in the gateway or a sidecar, before any expensive work.'},
+ {a:'gw',b:'redis',m:'take 1 token for k_93',h:'Token bucket',p:'Each key has a bucket holding up to 100 tokens, refilled at 10 per second (sample values). A request spends one token, so short bursts are allowed but the long-run rate is capped. Running the check as one atomic Lua script in Redis shares the limit across every gateway instance.'},
+ {a:'redis',b:'gw',m:'allowed, 63 left',h:'Allowed',p:'Responses can carry the remaining quota in RateLimit headers so well-behaved clients slow down before they hit the limit.'},
+ {a:'gw',b:'svc',m:'forward',h:'Through to the service',p:'The service only ever sees traffic within each client’s allowance.'},
+ {ph:'A runaway client'},
+ {a:'bot',b:'gw',m:'1,000 requests/s',mark:{bot:'bad'},h:'One client floods',p:'A buggy retry loop or a scraper sends far more than its share.'},
+ {a:'gw',b:'bot',m:'429, Retry-After: 2',h:'Rejected cheaply at the edge',p:'Its bucket is empty, so requests are refused with 429 Too Many Requests before they reach the service. Other clients are unaffected because limits are per key.'},
+ {ph:'Protecting the service itself'},
+ {a:'svc',b:'shed',m:'queue full, p99 rising',mark:{shed:'warn'},h:'Load shedding',p:'Per-client limits do not cap total load. When its queues fill, the service rejects low-priority work (batch jobs, prefetches) first with 503, keeping checkout fast. Rejecting early is far cheaper than timing out late.'}
  ]}
 };

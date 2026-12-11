@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Databases, Tables to Sharding</title>
-<meta name="claude:search" content="An eight-chapter animated course on how databases work, from tables, keys and relational and non-relational data modeling through indexes, query execution, query optimization, transactions and replication to sharding, with deep dives on modeling, schema and index design, query optimization and transactions. Each chapter is a diagram where a magenta token carries real messages between components, with play, pause and clickable steps. Styled like a survey map with a route of stations at the top.">
+<meta name="claude:search" content="A nine-chapter animated course on how databases work, from tables, keys and relational and non-relational data modeling through indexes, query execution, query optimization, transactions and replication to sharding and NoSQL databases (key-value, document, wide-column, graph), with deep dives on modeling, schema and index design, query optimization, transactions and NoSQL internals. Each chapter is a diagram where a magenta token carries real messages between components, with play, pause and clickable steps. Styled like a survey map with a route of stations at the top.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="diagrams.css">
@@ -26,7 +26,7 @@
 <header class="band top"><div class="wrap">
 <a class="back" href="index.html">← All explainers</a>
 <h1>Databases, from tables to sharding</h1>
-<p>Eight animated chapters, each building on the last. Start with tables, keys and how to model data, go inside the engine to see indexes, query plans and transactions, then out across many machines. Four chapters have deep-dive pages. Each magenta dot is a request carrying a real message.</p>
+<p>Nine animated chapters, each building on the last. Start with tables, keys and how to model data, go inside the engine to see indexes, query plans and transactions, then out across many machines, and finally beyond the relational model. Five chapters have deep-dive pages. Each magenta dot is a request carrying a real message.</p>
 <nav aria-label="Chapters"><ol class="route">
 <li><a href="#tables"><i>1</i><strong>Tables and keys</strong><span>basics</span></a></li>
 <li><a href="#modeling"><i>2</i><strong>Data modeling</strong><span>design</span></a></li>
@@ -36,6 +36,7 @@
 <li><a href="#transactions"><i>6</i><strong>Transactions</strong><span>inside the engine</span></a></li>
 <li><a href="#replication"><i>7</i><strong>Replication</strong><span>many machines</span></a></li>
 <li><a href="#sharding"><i>8</i><strong>Sharding</strong><span>many machines</span></a></li>
+<li><a href="#nosql"><i>9</i><strong>NoSQL databases</strong><span>beyond relational</span></a></li>
 </ol></nav>
 </div></header>
 
@@ -105,6 +106,15 @@
 <div class="grid"><div class="figcol"><div class="card fig" data-k="sharding"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A router hashes the shard key to pick one of three shards, fans out queries without a key, and moves a hash range to a new fourth shard."></svg></div><div class="cap"></div></div></div>
 <div><ol class="steps"></ol>
 <dl class="terms"><dt>Shard key</dt><dd>The column that decides where a row lives. It is very hard to change later, so choose one that most queries include and that spreads load evenly.</dd><dt>Hash vs range sharding</dt><dd>Hashing spreads keys evenly but scatters ranges; ranges keep ordered scans on one shard but can pile new keys onto the last shard.</dd><dt>Partitioning vs sharding</dt><dd>Partitioning splits a table inside one server (for example by month); sharding splits it across servers. Many systems use both.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="nosql"><div class="wrap">
+<h2>9. NoSQL databases</h2>
+<p class="lede">“NoSQL” covers several families that drop parts of the relational model, usually joins, ad-hoc queries or strict consistency, in exchange for a data shape that fits one workload and the ability to scale across many machines. Most systems use them beside a relational database, not instead of one.</p>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 24px"><a class="more" style="margin:0" href="db-nosql.html">Deep dive: LSM trees, rings and quorums, MongoDB replica sets, Redis →</a><a class="more" style="margin:0" href="db-modeling.html#dbnosql">Modeling for NoSQL: document design and key design →</a></div>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="nosql"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="One application reads a cart from a key-value store, a product from a document store, a time range of device events from a wide-column store and recommendations from a graph database, while orders and payments stay in PostgreSQL."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Schema on read</dt><dd>The database does not enforce one structure; the application decides what fields mean when it reads them. Flexible, and easy to get messy without validation rules.</dd><dt>BASE</dt><dd>Basically available, soft state, eventually consistent: the opposite trade-off to ACID, chosen by many distributed stores. Most now offer stronger options per request.</dd><dt>Eventual consistency</dt><dd>Replicas may briefly disagree but converge when writes stop. Reads can be stale unless you ask for a quorum or the leader.</dd><dt>Polyglot persistence</dt><dd>Using different stores for different parts of one system, each where it fits best.</dd></dl></div></div>
 </div></section>
 
 <footer class="band foot"><div class="wrap">Simplified for teaching: one representative path per chapter. Page sizes, defaults and product names vary by vendor. <a href="index.html">Back to all explainers</a></div></footer>

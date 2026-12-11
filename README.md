@@ -23,21 +23,24 @@ Animated diagrams that follow one request at a time through common systems.
   - `ai-evals.html`: eval harnesses, agent traces, guardrails, cost and latency
   - `ai-mcp.html`: MCP 2026-07-28 requests, OAuth for remote servers, multi round-trip requests
   - `ai-finetune.html`: LoRA and QLoRA, how assistants are trained, tuning embedding models
+- `distributed.html`: distributed systems design: scaling a service, consensus with Raft, resilience (timeouts, retries, bulkheads, circuit breakers), rate limiting and load shedding, plus a system design reference (latency numbers, availability nines, estimates)
 - `messaging.html`: messaging platforms series: why messaging, message queues (RabbitMQ), event streaming (Apache Kafka), delivery guarantees (idempotent consumers, outbox, dead-letter queues), plus a table for choosing a platform
   - `kafka-internals.html`: a partition on disk, replication with the ISR and high watermark, the KRaft controller quorum, tiered storage
   - `kafka-clients.html`: inside the producer, consumer groups and KIP-848 rebalancing, offsets and duplicates, share groups (Kafka as a queue)
   - `kafka-streaming.html`: transactions and exactly-once, Kafka Streams state, Connect with Debezium CDC and Schema Registry, troubleshooting consumer lag
-- `databases.html`: an eight-chapter database series: tables and keys, relational and non-relational data modeling, indexes, the life of a query, query optimization, transactions, replication, sharding
+- `databases.html`: a nine-chapter database series: tables and keys, relational and non-relational data modeling, indexes, the life of a query, query optimization, transactions, replication, sharding, NoSQL databases
   - `db-modeling.html`: normalisation, document modelling (embed or reference), key design for DynamoDB-style stores
   - `db-schema.html`: schema design choices, composite index column order, covering indexes and index cost
   - `db-query.html`: reading execution plans, join algorithms, query anti-patterns
   - `db-transactions.html`: isolation anomalies, MVCC, deadlocks, sagas and the transactional outbox
+  - `db-nosql.html`: LSM-tree storage, Dynamo-style rings and quorums (Cassandra), MongoDB replica sets, Redis as cache and data-structure server
   1. Tables, keys and joins
   2. Indexes: from scan to seek
   3. The life of a query
   4. Transactions and ACID
   5. Replication
   6. Sharding
+  7. NoSQL databases
 - `auth.html`: a six-chapter series on authentication and authorization
   1. Passwords, sessions and cookies
   2. JSON Web Tokens

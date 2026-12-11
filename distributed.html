@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distributed Systems Design</title>
+<meta name="claude:search" content="An animated explainer series on distributed systems design: scaling a service with load balancers, stateless servers, caches, read replicas and queues; consensus with Raft leader election and log replication; resilience with timeouts, retries with backoff and jitter, bulkheads and circuit breakers; and rate limiting with token buckets and load shedding. Ends with a system design reference: latency numbers, availability nines, back-of-the-envelope estimates and a step-by-step design approach.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:1100px;position:relative}
+.route::before{content:"";position:absolute;left:12.5%;right:12.5%;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>Distributed systems design</h1>
+<p>A distributed system is one where a machine you have never heard of can make your request fail. Four chapters on the ideas that come up in every design: scaling out, agreeing on state, surviving failing dependencies, and controlling load. The <a href="#reference">reference section</a> collects the numbers and the step-by-step approach used in system design reviews and interviews. Replication and sharding are in the <a href="databases.html#replication">database series</a>; queues and events in <a href="messaging.html">messaging platforms</a>.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#dsscale"><i>1</i><strong>Scaling a service</strong><span>stateless, cache, replicas</span></a></li><li><a href="#dsraft"><i>2</i><strong>Consensus</strong><span>Raft</span></a></li><li><a href="#dsresil"><i>3</i><strong>Resilience</strong><span>timeouts, retries, breakers</span></a></li><li><a href="#dsrate"><i>4</i><strong>Controlling load</strong><span>rate limits, shedding</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="dsscale"><div class="wrap">
+<h2>1. Scaling a service</h2>
+<p class="lede">The standard shape of a web system that has outgrown one server: an edge that absorbs static traffic, stateless servers behind a load balancer, a cache for hot reads, replicas for the rest, and a queue for anything that can wait.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dsscale"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Users fetch static files from a CDN and send API calls through a load balancer to stateless app servers, which read from a cache and read replicas, write to a primary database, and hand slow jobs to a queue processed by workers."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Vertical vs horizontal scaling</dt><dd>Bigger machines are simple but have a ceiling and a single point of failure; more machines need statelessness and coordination.</dd><dt>Stateless</dt><dd>A server keeps nothing between requests that another server would need. The prerequisite for autoscaling.</dd><dt>Read-your-writes</dt><dd>A user sees their own change immediately, even when other reads come from lagging replicas or caches.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="dsraft"><div class="wrap">
+<h2>2. Consensus: agreeing with Raft</h2>
+<p class="lede">Some facts must have exactly one answer across machines: who the leader is, whether a lock is held, what the cluster configuration says. Consensus protocols such as Raft give that answer as long as a majority of nodes can talk to each other.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dsraft"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client writes to the Raft leader, which replicates the entry to four followers, commits it after a majority acknowledges, applies it and replies; the leader fails, a follower wins an election for the next term, and a partitioned node cannot make progress."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Quorum</dt><dd>A majority: 2 of 3, 3 of 5. Any two majorities overlap, which is what makes agreement safe. Five nodes tolerate two failures.</dd><dt>Term</dt><dd>A numbered period with at most one leader. Higher terms win, which fences out stale leaders.</dd><dt>Split brain</dt><dd>Two nodes both believing they lead. Majority voting prevents it; designs without a quorum invite it.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="dsresil"><div class="wrap">
+<h2>3. Resilience: when dependencies fail</h2>
+<p class="lede">In a system of many services, something is always slow or broken. The goal is to contain the damage: fail fast, retry with restraint, stop calling what is down, and keep the important path working.</p>
+<a class="more" href="devops-observability.html">Related: tracing, SLOs and incident response in the DevOps series →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dsresil"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A checkout service calls payments through a bulkhead with a timeout; recommendations slows down, calls time out and are retried with backoff and jitter; a circuit breaker opens, a fallback list is served, and a half-open trial closes it again."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Cascading failure</dt><dd>One slow service exhausts its callers’ threads, which then fail their callers. Timeouts and bulkheads stop the spread.</dd><dt>Idempotency key</dt><dd>A unique ID sent with a request so a retried payment or order is processed only once.</dd><dt>Graceful degradation</dt><dd>Turning off non-essential features under stress instead of failing everything.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="dsrate"><div class="wrap">
+<h2>4. Controlling load: rate limiting and shedding</h2>
+<p class="lede">A service has a finite capacity. Rate limits share it fairly between clients; load shedding protects it when total demand is simply too high.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dsrate"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A gateway checks each client's token bucket in Redis and forwards allowed requests; a runaway script gets 429 responses; when the service's queues fill, a load shedder drops low-priority work first."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>429 vs 503</dt><dd>429 Too Many Requests: you, specifically, are over your limit. 503 Service Unavailable: the service is overloaded for everyone.</dd><dt>Backpressure</dt><dd>Signalling upstream to slow down (bounded queues, 429s, consumer lag) instead of buffering without limit.</dd><dt>Retry-After</dt><dd>A header telling the client when to try again, so retries do not arrive all at once.</dd></dl></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>System design reference</h2>
+<p>Numbers and checklists to keep beside you in a design review or an interview.</p>
+<div class="refgrid">
+<div><h3>A step-by-step approach</h3><ol>
+<li><strong>Requirements.</strong> Functional (what it does) and non-functional (scale, latency, availability, consistency, cost). Ask; do not assume.</li>
+<li><strong>Estimates.</strong> Users, requests per second at peak, data size per year, read/write ratio.</li>
+<li><strong>API.</strong> The main endpoints or events, with their inputs and outputs.</li>
+<li><strong>Data model.</strong> Entities, access patterns, and the store that fits them.</li>
+<li><strong>High-level design.</strong> The boxes and arrows from chapter 1, adapted.</li>
+<li><strong>Deep dives.</strong> The hardest one or two parts: hot keys, consistency, fan-out, ordering.</li>
+<li><strong>Bottlenecks and failures.</strong> What breaks first at 10× load, and what happens when each box dies.</li>
+</ol></div>
+<div><h3>Back-of-the-envelope, worked</h3><div class="tbl"><table><thead><tr><th>Step</th><th>Value (sample)</th></tr></thead><tbody>
+<tr><td>Daily active users</td><td>10 million</td></tr>
+<tr><td>Requests per user per day</td><td>20</td></tr>
+<tr><td>Requests per day</td><td>200 million</td></tr>
+<tr><td>Average per second (÷ 86,400)</td><td>≈ 2,300</td></tr>
+<tr><td>Peak (× 3)</td><td>≈ 7,000 req/s</td></tr>
+<tr><td>Writes at 10%, 1 KB each</td><td>≈ 20 GB per day, ≈ 7 TB per year</td></tr>
+</tbody></table></div><p>A day has about 100,000 seconds: one million per day is roughly 12 per second.</p></div>
+<div><h3>Latency numbers (orders of magnitude)</h3><div class="tbl"><table><thead><tr><th>Operation</th><th>Roughly</th></tr></thead><tbody>
+<tr><td>Main memory reference</td><td>100 ns</td></tr>
+<tr><td>Read 1 MB sequentially from memory</td><td>a few µs to tens of µs</td></tr>
+<tr><td>NVMe SSD random read</td><td>tens to 100 µs</td></tr>
+<tr><td>Round trip within a data centre</td><td>about 0.5 ms</td></tr>
+<tr><td>Redis GET over the network</td><td>under 1 ms</td></tr>
+<tr><td>Round trip between availability zones</td><td>about 1–2 ms</td></tr>
+<tr><td>Round trip US East ↔ US West</td><td>about 60–70 ms</td></tr>
+<tr><td>Round trip US ↔ Europe</td><td>about 80–100 ms</td></tr>
+</tbody></table></div><p>Hardware varies; use these to compare designs, not to promise SLAs.</p></div>
+<div><h3>Availability: what the nines allow</h3><div class="tbl"><table><thead><tr><th>Availability</th><th>Downtime per year</th><th>Per 30 days</th></tr></thead><tbody>
+<tr><td>99%</td><td>3.65 days</td><td>7.2 hours</td></tr>
+<tr><td>99.9%</td><td>8.77 hours</td><td>43 minutes</td></tr>
+<tr><td>99.95%</td><td>4.38 hours</td><td>22 minutes</td></tr>
+<tr><td>99.99%</td><td>52.6 minutes</td><td>4.3 minutes</td></tr>
+<tr><td>99.999%</td><td>5.3 minutes</td><td>26 seconds</td></tr>
+</tbody></table></div><p>Dependencies in series multiply: three services at 99.9% each give about 99.7%. Redundancy in parallel adds nines.</p></div>
+<div><h3>Rate-limiting algorithms</h3><div class="tbl"><table><thead><tr><th>Algorithm</th><th>Behaviour</th><th>Notes</th></tr></thead><tbody>
+<tr><td>Token bucket</td><td>Allows bursts up to the bucket size, then a steady rate</td><td>The common default (API gateways, AWS)</td></tr>
+<tr><td>Leaky bucket</td><td>Smooths output to a constant rate</td><td>Good in front of fragile back ends</td></tr>
+<tr><td>Fixed window</td><td>N per calendar minute</td><td>Simple; allows 2× bursts at window edges</td></tr>
+<tr><td>Sliding window</td><td>N in any rolling minute</td><td>Fairer; a weighted counter approximation is cheap</td></tr>
+<tr><td>Concurrency limit</td><td>At most N requests in flight</td><td>Protects against slow requests, not just many</td></tr>
+</tbody></table></div></div>
+<div><h3>Patterns worth knowing by name</h3><div class="tbl"><table><thead><tr><th>Pattern</th><th>Solves</th></tr></thead><tbody>
+<tr><td>Consistent hashing</td><td>Adding nodes moves only a small share of keys</td></tr>
+<tr><td>Leader election and leases</td><td>One worker at a time does a job</td></tr>
+<tr><td>Fencing tokens</td><td>A paused old leader cannot overwrite a newer one</td></tr>
+<tr><td>Idempotency keys</td><td>Safe retries of payments and orders</td></tr>
+<tr><td>Outbox and sagas</td><td>Consistency across services without distributed locks</td></tr>
+<tr><td>CQRS</td><td>Separate models for writes and reads</td></tr>
+<tr><td>Cell-based architecture</td><td>Limits the blast radius of a failure to one cell</td></tr>
+<tr><td>Hedged requests</td><td>Cut tail latency by sending a second request after a delay</td></tr>
+</tbody></table></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources">
+<li><a href="https://raft.github.io/raft.pdf">Ongaro and Ousterhout: In Search of an Understandable Consensus Algorithm (Raft)</a></li>
+<li><a href="https://raft.github.io/">The Raft consensus algorithm (visualisation and implementations)</a></li>
+<li><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Amazon Builders’ Library: Timeouts, retries and backoff with jitter</a></li>
+<li><a href="https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/">Amazon Builders’ Library: Using load shedding to avoid overload</a></li>
+<li><a href="https://sre.google/sre-book/handling-overload/">Google SRE book: Handling overload</a></li>
+<li><a href="https://sre.google/sre-book/addressing-cascading-failures/">Google SRE book: Addressing cascading failures</a></li>
+<li><a href="https://resilience4j.readme.io/docs/circuitbreaker">Resilience4j: CircuitBreaker</a></li>
+<li><a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/">IETF draft: RateLimit header fields for HTTP</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6585#section-4">RFC 6585: 429 Too Many Requests</a></li>
+<li><a href="https://dataintensive.net/">Martin Kleppmann: Designing Data-Intensive Applications</a></li>
+</ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Simplified for teaching: one representative path per chapter. Sample numbers are marked; checked in December 2026. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>
