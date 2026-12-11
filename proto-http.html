@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTP Methods, Status Codes and Versions</title>
+<meta name="claude:search" content="Deep dive: HTTP, from verbs and nouns to HTTP/3. An animated explainer page with 6 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="protocols.html#nphttp">← Internet protocols: HTTP</a>
+<h1>Deep dive: HTTP, from verbs and nouns to HTTP/3</h1>
+<p>Designing with HTTP’s nouns (resources and URLs) and verbs (methods), reading status codes, making caching and safe updates work with ETags, what changed between HTTP/1.1, HTTP/2 and HTTP/3, how CORS decides what a script may read, and the protocols used for real-time and service-to-service traffic.</p>
+<nav class="pills" aria-label="On this page"><a href="#httpverbs">Nouns and verbs: resources and methods</a><a href="#httpstatus">Status codes</a><a href="#httpcache">Caching, ETags and conditional requests</a><a href="#httpvers">HTTP/1.1, HTTP/2 and HTTP/3</a><a href="#httpcors">CORS: cross-origin requests</a><a href="#httprt">Beyond request-response: WebSockets, SSE and gRPC</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="httpverbs"><div class="wrap">
+<h2>Nouns and verbs: resources and methods</h2>
+<p class="lede">URLs name things; methods say what to do with them. Getting this split right is most of REST API design.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="httpverbs"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client lists /orders with GET and a query string, creates an order with POST, then reads, replaces, patches and deletes /orders/9817, reads a sub-collection, and searches with the new QUERY method."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="httpstatus"><div class="wrap">
+<h2>Status codes</h2>
+<p class="lede">The first digit tells the client what kind of thing happened; the rest says exactly what.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="httpstatus"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Responses from each class reach the client: 200 and 201; 301, 308 and 304; 400, 422, 401, 403, 404, 409 and 429; 500, 502, 503 and 504; and 101 and 103."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="httpcache"><div class="wrap">
+<h2>Caching, ETags and conditional requests</h2>
+<p class="lede">Freshness avoids requests; validation makes the ones you send cheap; preconditions make writes safe.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="httpcache"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The origin sends a response with an ETag and max-age; the browser and CDN reuse it, later revalidate with If-None-Match and get 304; a PUT with If-Match is refused with 412 because someone changed the resource."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="httpvers"><div class="wrap">
+<h2>HTTP/1.1, HTTP/2 and HTTP/3</h2>
+<p class="lede">Same methods, headers and status codes, three ways of carrying them.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="httpvers"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="HTTP/1.1 sends one request at a time per connection; HTTP/2 interleaves streams on one TCP connection; HTTP/3 is advertised with Alt-Svc and carries streams over QUIC."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="httpcors"><div class="wrap">
+<h2>CORS: cross-origin requests</h2>
+<p class="lede">Why a browser refuses to let a script read another site’s response, and how a server opts in.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="httpcors"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A page on app.shop.example fetches from api.shop.example; the browser sends an OPTIONS preflight, the API allows the origin, the PUT goes through, and a script on evil.example is refused."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="httprt"><div class="wrap">
+<h2>Beyond request-response: WebSockets, SSE and gRPC</h2>
+<p class="lede">When the server needs to push, or services need fast typed calls.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="httprt"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client upgrades to a WebSocket and exchanges frames, opens a server-sent event stream that delivers live scores, and calls a gRPC method over HTTP/2 that returns a grpc-status."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Methods</h3><div class="tbl"><table><thead><tr><th>Method</th><th>Purpose</th><th>Safe</th><th>Idempotent</th><th>Body</th><th>Cacheable</th></tr></thead><tbody><tr><td>GET</td><td>Read a resource</td><td>Yes</td><td>Yes</td><td>No</td><td>Yes</td></tr><tr><td>HEAD</td><td>GET without the body</td><td>Yes</td><td>Yes</td><td>No</td><td>Yes</td></tr><tr><td>QUERY</td><td>Query with a body (RFC 10008)</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><td>OPTIONS</td><td>Capabilities, CORS preflight</td><td>Yes</td><td>Yes</td><td>Optional</td><td>No</td></tr><tr><td>POST</td><td>Create, or process</td><td>No</td><td>No</td><td>Yes</td><td>Rarely</td></tr><tr><td>PUT</td><td>Replace (or create at a known URL)</td><td>No</td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td>PATCH</td><td>Partial update</td><td>No</td><td>Not necessarily</td><td>Yes</td><td>No</td></tr><tr><td>DELETE</td><td>Remove</td><td>No</td><td>Yes</td><td>Rarely</td><td>No</td></tr></tbody></table></div></div><div><h3>Resource naming (nouns)</h3><div class="tbl"><table><thead><tr><th>Do</th><th>Avoid</th></tr></thead><tbody><tr><td><code>GET /orders</code></td><td><code>GET /getOrders</code></td></tr><tr><td><code>POST /orders</code></td><td><code>POST /orders/create</code></td></tr><tr><td><code>DELETE /orders/9817</code></td><td><code>POST /deleteOrder?id=9817</code></td></tr><tr><td><code>GET /customers/42/orders</code></td><td><code>GET /orders/byCustomer/42/list</code></td></tr><tr><td><code>GET /orders?status=new&amp;sort=-created</code></td><td>Filters in the path</td></tr><tr><td><code>POST /orders/9817/cancellation</code></td><td><code>POST /orders/9817/cancel</code> (an action as a noun resource)</td></tr></tbody></table></div><p>Plural nouns, lowercase, hyphens; IDs in the path, filters in the query string; version in the path (<code>/v1</code>) or a header, consistently.</p></div><div><h3>Status codes you will use most</h3><div class="tbl"><table><thead><tr><th>Code</th><th>Use when</th></tr></thead><tbody><tr><td>200 OK</td><td>Success with a body</td></tr><tr><td>201 Created</td><td>POST created something (send Location)</td></tr><tr><td>202 Accepted</td><td>Work queued; give a status URL</td></tr><tr><td>204 No Content</td><td>Success, nothing to return</td></tr><tr><td>301 / 308</td><td>Moved permanently (308 keeps the method)</td></tr><tr><td>302 / 307</td><td>Temporary redirect (307 keeps the method)</td></tr><tr><td>304 Not Modified</td><td>Conditional GET: cache still valid</td></tr><tr><td>400 Bad Request</td><td>Malformed syntax</td></tr><tr><td>401 Unauthorized</td><td>Not authenticated</td></tr><tr><td>403 Forbidden</td><td>Authenticated, not allowed</td></tr><tr><td>404 Not Found</td><td>No such resource</td></tr><tr><td>405 Method Not Allowed</td><td>Wrong verb for this noun (send Allow)</td></tr><tr><td>409 Conflict</td><td>State conflict, duplicate</td></tr><tr><td>412 Precondition Failed</td><td>If-Match failed</td></tr><tr><td>415 Unsupported Media Type</td><td>Wrong Content-Type</td></tr><tr><td>422 Unprocessable Content</td><td>Validation failed</td></tr><tr><td>429 Too Many Requests</td><td>Rate limited (send Retry-After)</td></tr><tr><td>500 / 502 / 503 / 504</td><td>Server error / bad upstream / overloaded / upstream timeout</td></tr></tbody></table></div></div><div><h3>An error body (RFC 9457 Problem Details)</h3><div class="codebox"><pre><code>HTTP/1.1 422 Unprocessable Content
+Content-Type: application/problem+json
+
+{
+  &quot;type&quot;: &quot;https://api.shop.example/problems/invalid-quantity&quot;,
+  &quot;title&quot;: &quot;Quantity must be positive&quot;,
+  &quot;status&quot;: 422,
+  &quot;detail&quot;: &quot;Item B-1042 has quantity -3&quot;,
+  &quot;instance&quot;: &quot;/orders/9817&quot;
+}</code></pre></div><p>One consistent error format lets every client handle failures the same way.</p></div><div class="wide"><h3>A request and response on the wire (HTTP/1.1)</h3><div class="codebox"><pre><code>PUT /orders/9817 HTTP/1.1
+Host: api.shop.example
+Authorization: Bearer eyJhbGciOi…
+Content-Type: application/json
+If-Match: &quot;v7&quot;
+Idempotency-Key: 5f1c2e9a-…
+
+{&quot;sku&quot;: &quot;B-1042&quot;, &quot;qty&quot;: 3}
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+ETag: &quot;v8&quot;
+Cache-Control: no-store
+
+{&quot;id&quot;: 9817, &quot;sku&quot;: &quot;B-1042&quot;, &quot;qty&quot;: 3, &quot;status&quot;: &quot;new&quot;}</code></pre></div></div><div><h3>HTTP/1.1 vs HTTP/2 vs HTTP/3</h3><div class="tbl"><table><thead><tr><th></th><th>HTTP/1.1</th><th>HTTP/2</th><th>HTTP/3</th></tr></thead><tbody><tr><td>Format</td><td>Text</td><td>Binary frames</td><td>Binary frames</td></tr><tr><td>Concurrency</td><td>1 per connection (~6 connections)</td><td>Many streams, 1 connection</td><td>Many streams, 1 connection</td></tr><tr><td>Header compression</td><td>None</td><td>HPACK</td><td>QPACK</td></tr><tr><td>Transport</td><td>TCP</td><td>TCP</td><td>QUIC over UDP</td></tr><tr><td>Head-of-line blocking</td><td>Per connection</td><td>At the TCP level</td><td>Per stream only</td></tr><tr><td>Spec</td><td>RFC 9112</td><td>RFC 9113</td><td>RFC 9114</td></tr></tbody></table></div></div><div><h3>Real-time options compared</h3><div class="tbl"><table><thead><tr><th></th><th>Polling</th><th>SSE</th><th>WebSocket</th><th>gRPC streaming</th></tr></thead><tbody><tr><td>Direction</td><td>Client asks</td><td>Server → client</td><td>Both</td><td>Both</td></tr><tr><td>Transport</td><td>Plain HTTP</td><td>Plain HTTP</td><td>Upgraded connection</td><td>HTTP/2</td></tr><tr><td>Browser support</td><td>Everywhere</td><td>Everywhere</td><td>Everywhere</td><td>Via gRPC-Web</td></tr><tr><td>Good for</td><td>Rare updates</td><td>Feeds, notifications, AI token streams</td><td>Chat, games, collaboration</td><td>Service to service</td></tr></tbody></table></div></div><div><h3>HTTP API checklist</h3><ul><li>Nouns in paths, verbs as methods; never change state on GET.</li><li>Return 201 with Location on create; 204 when there is nothing to say.</li><li>Use 4xx for client mistakes and 5xx for server failures, consistently; never 200 with an error inside.</li><li>Use one error format (Problem Details) everywhere.</li><li>Support idempotency keys on POST for anything with money or side effects.</li><li>Send ETags; honour If-None-Match for caching and If-Match for safe updates.</li><li>Paginate collections (cursor-based for large or changing data).</li><li>Set Cache-Control deliberately on every response, even if it is <code>no-store</code>.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110: HTTP Semantics</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111: HTTP Caching</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9114">RFC 9112, 9113, 9114: HTTP/1.1, HTTP/2, HTTP/3</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc10008">RFC 10008: The HTTP QUERY method (June 2026)</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457: Problem Details for HTTP APIs</a></li><li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Status">MDN: HTTP response status codes</a></li><li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS">MDN: Cross-Origin Resource Sharing (CORS)</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc6455">RFC 6455: The WebSocket protocol</a></li><li><a href="https://grpc.io/docs/what-is-grpc/core-concepts/">gRPC: Core concepts</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Standards and limits checked in December 2026; addresses are from the documentation ranges. <a href="protocols.html#nphttp">Internet protocols: HTTP</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>

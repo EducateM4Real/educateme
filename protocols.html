@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Internet Protocols</title>
+<meta name="claude:search" content="An animated explainer series on internet protocols: what happens when you type a URL, IP addressing, routing and NAT, TCP and UDP, DNS resolution, the TLS 1.3 handshake and HTTP requests and responses. Each chapter links to a deep dive: subnets, NAT and traceroute; TCP handshakes, congestion control and QUIC; DNS records, TTLs and DNSSEC; certificates, mutual TLS and HSTS; and HTTP methods and resources, status codes, caching, HTTP/1.1, 2 and 3, CORS, WebSockets, SSE and gRPC.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:22px;max-width:900px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+.morerow{display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 24px}
+.morerow .more{margin:0}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>Internet protocols</h1>
+<p>Every web request rides on a stack of protocols, each solving one problem: DNS finds the address, IP moves packets, TCP or QUIC makes delivery reliable, TLS makes it private, and HTTP carries the meaning. Chapter 1 follows one request through all of them; each later chapter zooms into one protocol and links to a deep dive.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#npjourney"><i>1</i><strong>Typing a URL</strong><span>the whole stack</span></a></li>
+<li><a href="#npip"><i>2</i><strong>IP</strong><span>addresses, routing, NAT</span></a></li>
+<li><a href="#nptcp"><i>3</i><strong>TCP and UDP</strong><span>and QUIC</span></a></li>
+<li><a href="#npdns"><i>4</i><strong>DNS</strong><span>names to addresses</span></a></li>
+<li><a href="#nptls"><i>5</i><strong>TLS</strong><span>encryption, identity</span></a></li>
+<li><a href="#nphttp"><i>6</i><strong>HTTP</strong><span>verbs, nouns, status codes</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="npjourney"><div class="wrap">
+<h2>1. What happens when you type a URL</h2>
+<p class="lede">The classic interview question, answered layer by layer. Four protocols cooperate before the first byte of the page arrives, and each costs at least one round trip, which is why so much engineering goes into caching, connection reuse and faster handshakes.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="npjourney"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The browser checks its DNS cache, asks a resolver for the address, sends IP packets through routers, opens a TCP connection, performs a TLS handshake, sends an HTTP GET and receives a 200 response with HTML."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Layers</dt><dd>Application (HTTP, DNS), security (TLS), transport (TCP, UDP, QUIC), internet (IP), link (Ethernet, Wi-Fi). Each layer wraps the one above in its own header.</dd><dt>Round trip time (RTT)</dt><dd>The time for a message to reach the other side and a reply to come back. Latency is mostly a count of round trips.</dd><dt>Port</dt><dd>A number that picks the program on a host: 443 for HTTPS, 53 for DNS, 5432 for PostgreSQL.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="npip"><div class="wrap">
+<h2>2. IP: addresses and routing</h2>
+<p class="lede">The Internet Protocol gives every interface an address and moves packets toward it one hop at a time, with no promises about arrival. Everything else is built on that simple, unreliable service.</p>
+<a class="more" href="proto-ip.html">Deep dive: subnets and CIDR, NAT in detail, traceroute →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="npip"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="DHCP gives a laptop an address; the laptop sends a packet to its home router, which translates the address with NAT; routers forward it by longest prefix match and BGP to the data centre; the reply comes back through NAT."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>IPv4 and IPv6</dt><dd>IPv4 addresses are 32 bits (203.0.113.20) and ran out years ago; IPv6 addresses are 128 bits (2001:db8::20). Most networks run both.</dd><dt>CIDR</dt><dd>Address blocks written as address/prefix length: 10.0.0.0/16 is every address starting 10.0.</dd><dt>Packet loss</dt><dd>Routers drop packets when queues overflow; that is normal, and TCP and QUIC recover from it.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="nptcp"><div class="wrap">
+<h2>3. TCP and UDP (and QUIC)</h2>
+<p class="lede">The transport layer turns host-to-host packets into program-to-program communication. TCP adds a reliable, ordered byte stream at the cost of a handshake and some waiting; UDP adds almost nothing, which is exactly what some applications want.</p>
+<a class="more" href="proto-tcp.html">Deep dive: handshakes and TIME_WAIT, congestion control, QUIC and HTTP/3 →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="nptcp"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client opens a TCP connection to a web server with SYN, SYN-ACK and ACK and sends numbered bytes that are acknowledged; it also sends single UDP datagrams to a DNS server and media packets to a video-call peer."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Segment and datagram</dt><dd>A TCP unit is a segment; a UDP unit is a datagram. Both travel inside IP packets.</dd><dt>Head-of-line blocking</dt><dd>In TCP, one lost segment holds up everything after it until it is resent, even unrelated data.</dd><dt>QUIC</dt><dd>A transport built on UDP that is reliable, encrypted and multiplexed; HTTP/3 runs on it.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="npdns"><div class="wrap">
+<h2>4. DNS: from names to addresses</h2>
+<p class="lede">DNS is a distributed, cached database that maps names to addresses and much more. A full lookup walks from the root of the tree down to the domain’s own servers; caching makes almost every lookup skip most of that walk.</p>
+<a class="more" href="proto-dns.html">Deep dive: record types, TTLs and migrations, DNSSEC and encrypted DNS →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="npdns"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A laptop asks a recursive resolver, which asks a root server, is referred to the .com servers, is referred to the domain's authoritative server, gets the address with a TTL and caches it."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Recursive vs authoritative</dt><dd>Recursive resolvers look things up for clients and cache; authoritative servers hold the real data for a zone.</dd><dt>TTL</dt><dd>How many seconds an answer may be cached. The trade-off between load and how fast changes spread.</dd><dt>Registrar</dt><dd>Where you buy a domain; it tells the TLD which name servers are authoritative for it.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="nptls"><div class="wrap">
+<h2>5. TLS: private and authenticated</h2>
+<p class="lede">TLS gives a connection three properties: nobody can read it, nobody can change it unnoticed, and the client knows who is on the other end. TLS 1.3 does all of it in one round trip.</p>
+<a class="more" href="proto-tls.html">Deep dive: certificates and chains, mutual TLS, HSTS and downgrade attacks →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="nptls"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The browser sends a ClientHello with a key share, the server answers with its key share, certificate and signature, the browser checks the chain against its trust store, finishes and sends its request in one round trip."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Certificate</dt><dd>A public key plus a name, signed by a certificate authority that browsers trust.</dd><dt>Forward secrecy</dt><dd>Fresh keys for every connection, so a stolen server key cannot decrypt past traffic.</dd><dt>SNI</dt><dd>Server Name Indication: the hostname sent in the ClientHello so one IP can serve many sites.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="nphttp"><div class="wrap">
+<h2>6. HTTP: requests and responses</h2>
+<p class="lede">HTTP is a request-response protocol about resources. A request names a resource (the noun, a URL) and says what to do with it (the verb, a method); the response says how it went (a status code) and usually returns a representation of the resource.</p>
+<div class="morerow"><a class="more" href="proto-http.html">Deep dive: verbs and nouns, status codes, caching, HTTP/1.1 vs 2 vs 3, CORS, WebSockets, SSE and gRPC →</a></div>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="nphttp"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client sends POST /orders with headers and a JSON body; the server answers 201 Created with a Location header and a JSON body describing the new order."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Resource and representation</dt><dd>The resource is the thing (order 9817); a representation is one format of it (JSON, HTML) chosen by content negotiation.</dd><dt>Safe and idempotent</dt><dd>Safe methods change nothing (GET, HEAD, OPTIONS, QUERY). Idempotent methods have the same effect however many times they run (those plus PUT and DELETE).</dd><dt>Stateless</dt><dd>Each request carries everything needed to process it; state lives in cookies, tokens and the server’s storage.</dd></dl></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Layers, ports and the command-line tools for looking at each protocol.</p>
+<div class="refgrid">
+<div><h3>The layers</h3><div class="tbl"><table><thead><tr><th>Layer</th><th>Protocols</th><th>Addresses by</th></tr></thead><tbody>
+<tr><td>Application</td><td>HTTP, DNS, SMTP, SSH, gRPC</td><td>URLs, names</td></tr>
+<tr><td>Security</td><td>TLS (inside QUIC for HTTP/3)</td><td>Certificates</td></tr>
+<tr><td>Transport</td><td>TCP, UDP, QUIC</td><td>Ports</td></tr>
+<tr><td>Internet</td><td>IPv4, IPv6, ICMP</td><td>IP addresses</td></tr>
+<tr><td>Link</td><td>Ethernet, Wi-Fi, ARP</td><td>MAC addresses</td></tr>
+</tbody></table></div></div>
+<div><h3>Well-known ports</h3><div class="tbl"><table><thead><tr><th>Port</th><th>Protocol</th></tr></thead><tbody>
+<tr><td>22</td><td>SSH</td></tr><tr><td>25, 587</td><td>SMTP (server to server, submission)</td></tr><tr><td>53</td><td>DNS (UDP and TCP)</td></tr>
+<tr><td>80 / 443</td><td>HTTP / HTTPS (443 over UDP for HTTP/3)</td></tr><tr><td>853</td><td>DNS over TLS</td></tr>
+<tr><td>1433, 3306, 5432</td><td>SQL Server, MySQL, PostgreSQL</td></tr><tr><td>6379, 9092</td><td>Redis, Kafka</td></tr>
+</tbody></table></div></div>
+<div class="wide"><h3>Tools for looking at each layer</h3><div class="codebox"><pre><code># DNS: full resolution path, and one record type
+dig +trace shop.example.com
+dig shop.example.com AAAA +short
+
+# IP: the path and per-hop latency
+traceroute shop.example.com        # tracert on Windows; mtr for a live view
+
+# TCP: open connections and their states
+ss -tan state time-wait | wc -l    # netstat -an on older systems
+
+# TLS: certificate chain, protocol and cipher
+openssl s_client -connect shop.example.com:443 -servername shop.example.com &lt;/dev/null
+
+# HTTP: request and response headers, timing breakdown
+curl -sv https://shop.example.com/ -o /dev/null
+curl -w "dns %{time_namelookup} tcp %{time_connect} tls %{time_appconnect} ttfb %{time_starttransfer}\n" -so /dev/null https://shop.example.com/
+curl --http3 -I https://shop.example.com/
+
+# Everything, packet by packet
+sudo tcpdump -i any -nn host 203.0.113.20 and port 443</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources">
+<li><a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110: HTTP Semantics</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293: Transmission Control Protocol</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9000">RFC 9000: QUIC</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8446">RFC 8446: TLS 1.3</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc1034">RFC 1034: Domain names, concepts and facilities</a></li>
+<li><a href="https://hpbn.co/">Ilya Grigorik: High Performance Browser Networking</a></li>
+</ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Standards and limits checked in December 2026; addresses are from the documentation ranges. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>

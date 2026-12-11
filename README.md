@@ -2,7 +2,7 @@
 
 Animated diagrams that follow one request at a time through common systems.
 
-- `index.html`: home page: links to all nine series, plus three sample diagrams (life of a database query, Kubernetes, SAML single sign-on)
+- `index.html`: home page: links to all ten series, plus three sample diagrams (life of a database query, Kubernetes, SAML single sign-on)
 - `containers.html`: container orchestration series (Docker, Kubernetes), with deep dives in `docker-deep.html` (including a command cheat sheet) and `kubernetes-deep.html` (including troubleshooting: where a pod's life breaks, debugging inside a pod, and a symptom → cause → fix table)
 - `frontend.html`: frontend frameworks series: React (render, reconcile, commit), TypeScript (checked, then erased), Angular (signals and change detection)
   - `frontend-lifecycle.html`: how React and Angular render: the virtual DOM, React's render and effect order, Angular's lifecycle hook order
@@ -26,6 +26,12 @@ Animated diagrams that follow one request at a time through common systems.
 - `distributed.html`: distributed systems design: scaling a service, consensus with Raft, resilience (timeouts, retries, bulkheads, circuit breakers), rate limiting and load shedding, plus a system design reference (latency numbers, availability nines, estimates)
   - `ds-loadbalancing.html`: round robin, weighted, least connections, power of two choices, hashing; Layer 4 vs Layer 7; health checks, draining, slow start; DNS and anycast
   - `ds-caching.html`: caching layers; cache-aside, read-through, refresh-ahead; write-through, write-behind, write-around; invalidation races and CDC; stampedes and hot keys
+- `protocols.html`: internet protocols series: what happens when you type a URL, IP, TCP and UDP, DNS, TLS, HTTP
+  - `proto-ip.html`: subnets, CIDR and route tables; NAT; traceroute
+  - `proto-tcp.html`: TCP handshake and close; flow and congestion control; QUIC and HTTP/3
+  - `proto-dns.html`: record types; TTLs and migrations; DNSSEC and encrypted DNS
+  - `proto-tls.html`: certificates and chains; mutual TLS; HSTS
+  - `proto-http.html`: verbs and nouns (methods and resources); status codes; caching and ETags; HTTP/1.1, 2 and 3; CORS; WebSockets, SSE and gRPC
 - `messaging.html`: messaging platforms series: why messaging, message queues (RabbitMQ), event streaming (Apache Kafka), delivery guarantees (idempotent consumers, outbox, dead-letter queues), plus a table for choosing a platform
   - `kafka-internals.html`: a partition on disk, replication with the ISR and high watermark, the KRaft controller quorum, tiered storage
   - `kafka-clients.html`: inside the producer, consumer groups and KIP-848 rebalancing, offsets and duplicates, share groups (Kafka as a queue)
@@ -80,4 +86,12 @@ Every diagram has a **Narrate** button. It reads each step aloud with the browse
 
 ## Tools
 
-The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`, `frontend-projects.html`, `devops-*.html`, `ai-*.html`, `db-*.html`, `kafka-*.html`, `ds-*.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.
+The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`, `frontend-projects.html`, `devops-*.html`, `ai-*.html`, `db-*.html`, `kafka-*.html`, `ds-*.html`, `proto-*.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.
+
+## Search and export
+
+Every page has a search box (press `/`) and an Export button, both added by `site-tools.js`.
+
+- **Search** reads `search-index.js`, one entry per page section, including diagram steps. Rebuild it after adding or changing pages: `python3 tools/build_search_index.py` (needs Node.js).
+- **Export** downloads the whole page or chosen sections as a **PDF** or a **Word `.docx`** file, with the text, tables, code and a picture of each diagram followed by its steps. Both are generated in the browser from bundled libraries in `vendor/`, loaded only when you export: [pdfmake](https://github.com/bpampuch/pdfmake) 0.3.16 for PDF (with its Roboto fonts) and [docx](https://github.com/dolanmiu/docx) 9.16.2 for Word, both MIT-licensed. Printing a page (Ctrl+P / Cmd+P) still works too, with print-friendly styles.
+

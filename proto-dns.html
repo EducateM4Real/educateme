@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNS Records and DNSSEC</title>
+<meta name="claude:search" content="Deep dive: DNS records, caching and security. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="protocols.html#npdns">← Internet protocols: DNS</a>
+<h1>Deep dive: DNS records, caching and security</h1>
+<p>The record types every engineer meets, how TTLs and caching shape what happens when you change a record (and how to migrate a site without downtime), and the two different ways DNS is secured: encryption for privacy and DNSSEC for authenticity.</p>
+<nav class="pills" aria-label="On this page"><a href="#dnsrec">Record types</a><a href="#dnsttl">TTLs, caching and migrations</a><a href="#dnssec">Encrypted DNS and DNSSEC</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="dnsrec"><div class="wrap">
+<h2>Record types</h2>
+<p class="lede">One name can hold many kinds of records: addresses, aliases, mail servers, policy text and hints for browsers.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dnsrec"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="dig asks the example.com zone for A and AAAA, CNAME, MX, TXT, CAA and HTTPS records, and NS and SOA records about the zone itself."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dnsttl"><div class="wrap">
+<h2>TTLs, caching and migrations</h2>
+<p class="lede">Caching makes DNS fast and changes slow. Here is how to move a site without stranding users.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dnsttl"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Resolvers cache an address for an hour; the owner lowers the TTL to 60 seconds a day early, then changes the record, traffic moves to the new server, and a negative answer is cached too."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="dnssec"><div class="wrap">
+<h2>Encrypted DNS and DNSSEC</h2>
+<p class="lede">Encryption hides your queries; DNSSEC proves the answers are genuine. They solve different problems.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="dnssec"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A browser queries a resolver over DNS over HTTPS; the resolver verifies signed records through a chain of DS records up to the root key and rejects a forged answer."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Record types</h3><div class="tbl"><table><thead><tr><th>Type</th><th>Holds</th><th>Example</th></tr></thead><tbody><tr><td>A / AAAA</td><td>IPv4 / IPv6 address</td><td><code>shop.example.com. 300 A 203.0.113.20</code></td></tr><tr><td>CNAME</td><td>Alias to another name</td><td><code>www 300 CNAME shop.example.com.</code></td></tr><tr><td>MX</td><td>Mail servers with priority</td><td><code>example.com. MX 10 mail.example.com.</code></td></tr><tr><td>TXT</td><td>Text: SPF, DKIM, DMARC, verification</td><td><code>"v=spf1 include:_spf.example.net -all"</code></td></tr><tr><td>NS</td><td>Authoritative name servers</td><td><code>example.com. NS ns1.dnshost.net.</code></td></tr><tr><td>SOA</td><td>Zone serial, timers, negative TTL</td><td>One per zone</td></tr><tr><td>CAA</td><td>CAs allowed to issue certificates</td><td><code>0 issue "letsencrypt.org"</code></td></tr><tr><td>SRV</td><td>Host and port for a service</td><td><code>_sip._tcp 10 5 5060 sip.example.com.</code></td></tr><tr><td>HTTPS / SVCB</td><td>Connection hints (HTTP/3, ECH)</td><td><code>1 . alpn="h3,h2"</code></td></tr><tr><td>PTR</td><td>Reverse lookup: IP to name</td><td><code>20.113.0.203.in-addr.arpa.</code></td></tr></tbody></table></div></div><div><h3>Migration checklist</h3><ul><li>A day or more ahead, lower the TTL on records you will change (to 60–300 s).</li><li>Wait at least the old TTL before changing anything.</li><li>Change the record; verify from several public resolvers (<code>dig @1.1.1.1</code>, <code>@8.8.8.8</code>).</li><li>Keep the old target running until its traffic drops to zero.</li><li>Raise the TTL again once stable.</li><li>For CDNs and load balancers, prefer CNAME or ALIAS records to their hostnames over hard-coded IPs.</li></ul></div><div><h3>Privacy vs authenticity</h3><div class="tbl"><table><thead><tr><th></th><th>DoH / DoT</th><th>DNSSEC</th></tr></thead><tbody><tr><td>Protects</td><td>Query privacy on the client–resolver hop</td><td>Answer authenticity end to end</td></tr><tr><td>Stops</td><td>Eavesdropping, on-path tampering of that hop</td><td>Spoofing, cache poisoning</td></tr><tr><td>Configured by</td><td>Clients and resolvers</td><td>Zone owners (sign) and resolvers (validate)</td></tr><tr><td>Port</td><td>443 (DoH), 853 (DoT)</td><td>Same as normal DNS</td></tr></tbody></table></div></div><div><h3>Commands</h3><div class="codebox"><pre><code>dig +trace shop.example.com            # follow root → TLD → authoritative
+dig shop.example.com ANY +noall +answer
+dig @1.1.1.1 shop.example.com +dnssec  # look for the &quot;ad&quot; flag and RRSIGs
+dig -x 203.0.113.20                    # reverse lookup
+nslookup -type=MX example.com          # Windows-friendly</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.rfc-editor.org/rfc/rfc1035">RFC 1034 and RFC 1035: DNS concepts and specification</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9460">RFC 9460: SVCB and HTTPS resource records</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc8484">RFC 8484: DNS over HTTPS</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc4033">RFC 4033: DNSSEC introduction and requirements</a></li><li><a href="https://www.iana.org/domains/root/servers">IANA: Root servers</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Standards and limits checked in December 2026; addresses are from the documentation ranges. <a href="protocols.html#npdns">Internet protocols: DNS</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>

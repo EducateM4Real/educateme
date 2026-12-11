@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLS Certificates and mTLS</title>
+<meta name="claude:search" content="Deep dive: certificates, mutual TLS and HSTS. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="protocols.html#nptls">← Internet protocols: TLS</a>
+<h1>Deep dive: certificates, mutual TLS and HSTS</h1>
+<p>Where certificates come from and how browsers decide to trust them, how mutual TLS gives services verified identities, and how HSTS closes the gap that plain-HTTP first visits leave open.</p>
+<nav class="pills" aria-label="On this page"><a href="#tlscert">Certificates and chains of trust</a><a href="#tlsmtls">Mutual TLS between services</a><a href="#tlshsts">HSTS and SSL stripping</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="tlscert"><div class="wrap">
+<h2>Certificates and chains of trust</h2>
+<p class="lede">From an ACME order to a padlock: issuance, Certificate Transparency, and the checks a browser makes.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="tlscert"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An ACME client proves domain control to a CA, which logs the certificate in CT logs and issues it; the server sends leaf and intermediate, and the browser verifies each signature up to a root in its trust store."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="tlsmtls"><div class="wrap">
+<h2>Mutual TLS between services</h2>
+<p class="lede">When the server also asks for a certificate, both ends know exactly who they are talking to.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="tlsmtls"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An internal CA issues short-lived certificates to two services; in the handshake the payments service requests the orders service’s certificate, both verify, and the identity drives authorization; a service mesh rotates certificates."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="tlshsts"><div class="wrap">
+<h2>HSTS and SSL stripping</h2>
+<p class="lede">HTTPS only protects you once you are on it. HSTS makes sure you never start anywhere else.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="tlshsts"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An attacker on public Wi-Fi intercepts a first plain-HTTP request and proxies HTTPS to the real site; with HSTS the browser goes straight to HTTPS."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div><h3>TLS 1.2 vs TLS 1.3</h3><div class="tbl"><table><thead><tr><th></th><th>TLS 1.2</th><th>TLS 1.3</th></tr></thead><tbody><tr><td>Full handshake</td><td>2 round trips</td><td>1 round trip</td></tr><tr><td>Resumption</td><td>1 round trip</td><td>0-RTT possible (replayable)</td></tr><tr><td>Key exchange</td><td>RSA or (EC)DHE</td><td>(EC)DHE only: always forward-secret; hybrid post-quantum groups</td></tr><tr><td>Ciphers</td><td>Many, some weak</td><td>Five AEAD suites</td></tr><tr><td>Certificate</td><td>Sent in clear</td><td>Encrypted</td></tr></tbody></table></div></div><div><h3>Certificate lifetime limits (CA/Browser Forum)</h3><div class="tbl"><table><thead><tr><th>Issued</th><th>Maximum validity</th></tr></thead><tbody><tr><td>Before 15 March 2026</td><td>398 days</td></tr><tr><td>From 15 March 2026</td><td>200 days</td></tr><tr><td>From 15 March 2027</td><td>100 days</td></tr><tr><td>From 15 March 2029</td><td>47 days</td></tr></tbody></table></div><p>Automate renewal (ACME, cert-manager, cloud-managed certificates) and alert on expiry.</p></div><div class="wide"><h3>Inspecting a server</h3><div class="codebox"><pre><code># chain, protocol, cipher, key exchange group
+openssl s_client -connect shop.example.com:443 -servername shop.example.com &lt;/dev/null
+
+# expiry date of the leaf certificate
+echo | openssl s_client -connect shop.example.com:443 -servername shop.example.com 2&gt;/dev/null \
+  | openssl x509 -noout -dates -subject -issuer -ext subjectAltName
+
+# mutual TLS with curl
+curl --cert client.pem --key client.key --cacert internal-ca.pem https://payments.internal/charge</code></pre></div></div><div><h3>Security headers that work with TLS</h3><div class="tbl"><table><thead><tr><th>Header</th><th>Purpose</th></tr></thead><tbody><tr><td><code>Strict-Transport-Security: max-age=31536000; includeSubDomains; preload</code></td><td>HTTPS only for a year; eligible for the preload list</td></tr><tr><td><code>Content-Security-Policy: upgrade-insecure-requests</code></td><td>Upgrade http:// subresources automatically</td></tr><tr><td><code>Set-Cookie: …; Secure</code></td><td>Never send the cookie over plain HTTP</td></tr></tbody></table></div></div><div><h3>Common TLS problems</h3><ul><li><strong>Missing intermediate:</strong> works in browsers that cache intermediates, fails in curl and Java. Serve the full chain.</li><li><strong>Expired certificate:</strong> the most common outage cause. Automate and monitor.</li><li><strong>Name mismatch:</strong> the hostname must be in subjectAltName; the Common Name is ignored.</li><li><strong>Java trust stores:</strong> internal CAs must be added to the JVM’s cacerts or a custom trust store.</li><li><strong>Clock skew:</strong> a client with a wrong clock sees valid certificates as expired or not yet valid.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.rfc-editor.org/rfc/rfc8446">RFC 8446: TLS 1.3</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc8555">RFC 8555: ACME</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc6962">RFC 6962: Certificate Transparency</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc6797">RFC 6797: HTTP Strict Transport Security</a></li><li><a href="https://www.digicert.com/faq/tls-ssl-certificate-validity">DigiCert: TLS certificate validity changes</a></li><li><a href="https://blog.cloudflare.com/post-quantum-visibility/">Cloudflare: post-quantum encryption adoption</a></li><li><a href="https://spiffe.io/">SPIFFE: secure production identity framework</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Standards and limits checked in December 2026; addresses are from the documentation ranges. <a href="protocols.html#nptls">Internet protocols: TLS</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>

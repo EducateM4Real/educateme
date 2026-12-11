@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IP, Subnets and NAT</title>
+<meta name="claude:search" content="Deep dive: IP addressing, subnets and NAT. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="protocols.html#npip">← Internet protocols: IP</a>
+<h1>Deep dive: IP addressing, subnets and NAT</h1>
+<p>How address blocks are carved into subnets and wired together with route tables (using a cloud VPC as the example), how NAT lets a whole network share one public address, and how traceroute uses the TTL field to reveal the path a packet takes.</p>
+<nav class="pills" aria-label="On this page"><a href="#ipsubnet">Subnets, CIDR and route tables</a><a href="#ipnat">NAT: many devices, one public address</a><a href="#iptrace">Traceroute: mapping the path with TTL</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="ipsubnet"><div class="wrap">
+<h2>Subnets, CIDR and route tables</h2>
+<p class="lede">A VPC is a private address range cut into subnets. Route tables decide which subnets can reach the internet, and firewalls decide which ports are open.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="ipsubnet"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A 10.0.0.0/16 VPC is split into public, private and database subnets; route tables send the public subnet to an internet gateway, the private subnet to a NAT gateway, and keep the database subnet local."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="ipnat"><div class="wrap">
+<h2>NAT: many devices, one public address</h2>
+<p class="lede">Port address translation is why your laptop and phone can share one IPv4 address, and why nobody on the internet can connect to them uninvited.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="ipnat"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A laptop and a phone with the same source port connect out through a home router, which maps each to a different public port, routes replies back, and drops an unsolicited inbound connection."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="iptrace"><div class="wrap">
+<h2>Traceroute: mapping the path with TTL</h2>
+<p class="lede">Every router decrements the time-to-live; traceroute sends packets that die one hop further each time.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="iptrace"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Probes with TTL 1, 2 and 3 expire at successive routers, which reply with ICMP time exceeded, until the destination answers."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div><h3>CIDR cheat sheet</h3><div class="tbl"><table><thead><tr><th>Prefix</th><th>Addresses</th><th>Typical use</th></tr></thead><tbody><tr><td>/32</td><td>1</td><td>One host (a security group rule for one IP)</td></tr><tr><td>/28</td><td>16</td><td>Smallest AWS subnet</td></tr><tr><td>/24</td><td>256</td><td>A typical subnet</td></tr><tr><td>/20</td><td>4,096</td><td>A large subnet (Kubernetes pods)</td></tr><tr><td>/16</td><td>65,536</td><td>A typical VPC</td></tr><tr><td>/8</td><td>16.7 million</td><td>10.0.0.0/8, the largest private range</td></tr><tr><td>/0</td><td>everything</td><td>The default route</td></tr></tbody></table></div></div><div><h3>Address ranges to know</h3><div class="tbl"><table><thead><tr><th>Range</th><th>Meaning</th></tr></thead><tbody><tr><td>10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16</td><td>Private (RFC 1918), not routed on the internet</td></tr><tr><td>100.64.0.0/10</td><td>Carrier-grade NAT</td></tr><tr><td>127.0.0.0/8, ::1</td><td>Loopback (this machine)</td></tr><tr><td>169.254.0.0/16, fe80::/10</td><td>Link-local; 169.254.169.254 is the cloud metadata service</td></tr><tr><td>192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24</td><td>Documentation examples (used on these pages)</td></tr><tr><td>2001:db8::/32</td><td>IPv6 documentation range</td></tr><tr><td>fc00::/7</td><td>IPv6 unique local (private)</td></tr></tbody></table></div></div><div><h3>IPv4 vs IPv6</h3><div class="tbl"><table><thead><tr><th></th><th>IPv4</th><th>IPv6</th></tr></thead><tbody><tr><td>Address size</td><td>32 bits</td><td>128 bits</td></tr><tr><td>Written as</td><td>203.0.113.20</td><td>2001:db8::20</td></tr><tr><td>NAT</td><td>Everywhere</td><td>Normally unnecessary</td></tr><tr><td>Address config</td><td>DHCP</td><td>SLAAC or DHCPv6</td></tr><tr><td>Local discovery</td><td>ARP</td><td>Neighbor Discovery (ICMPv6)</td></tr><tr><td>Header</td><td>Variable, has checksum</td><td>Fixed 40 bytes, no checksum</td></tr></tbody></table></div></div><div><h3>Useful commands</h3><div class="codebox"><pre><code>ip addr                     # addresses on this machine (ipconfig on Windows)
+ip route                    # routing table and default gateway
+ip neigh                    # ARP / neighbour cache
+traceroute -n shop.example.com
+mtr shop.example.com        # continuous traceroute with loss per hop
+curl -4 ifconfig.me ; curl -6 ifconfig.me   # your public IPv4 / IPv6</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.rfc-editor.org/rfc/rfc791">RFC 791: Internet Protocol</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc8200">RFC 8200: IPv6 specification</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc1918">RFC 1918: Address allocation for private internets</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc4632">RFC 4632: Classless inter-domain routing (CIDR)</a></li><li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html">AWS: VPC subnets and route tables</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Standards and limits checked in December 2026; addresses are from the documentation ranges. <a href="protocols.html#npip">Internet protocols: IP</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>

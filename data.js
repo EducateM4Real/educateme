@@ -2104,5 +2104,327 @@ cstampede:{
  {a:'early',b:'cache',m:'refresh before expiry',h:'Probabilistic early expiration',p:'Each reader refreshes the value early with a probability that rises as expiry approaches, so usually one reader refreshes before anyone sees a miss (the XFetch method). Serving stale-while-revalidate is the HTTP version of the same idea.'},
  {ph:'Hot keys'},
  {a:'cache',b:'local',m:'copy for 1 s per instance',h:'A tiny local cache',p:'One key at very high rates can saturate a single cache node. A short-lived in-process copy, or several replicas of the key under different names (home:feed#1 … #8), spreads the load.'}
+ ]},
+npjourney:{
+ nodes:{cache:{x:8,y:44,w:150,h:62,t:'Local DNS cache',s:'browser and OS'},resolver:{x:220,y:44,w:170,h:62,t:'DNS resolver',s:'ISP, 1.1.1.1, 8.8.8.8'},browser:{x:8,y:190,w:150,h:62,t:'Browser',s:'https://shop.example'},server:{x:470,y:190,w:200,h:62,t:'shop.example',s:'203.0.113.20, port 443'},router:{x:220,y:330,w:170,h:62,t:'Routers',s:'hop by hop'}},
+ steps:[
+ {ph:'Find the address: DNS'},
+ {a:'browser',b:'cache',m:'shop.example?',h:'Check the caches',p:'The browser and the operating system remember recent answers until their time-to-live (TTL) runs out.'},
+ {a:'browser',b:'resolver',m:'A and AAAA? shop.example',h:'Ask a resolver',p:'On a miss, the device asks a recursive resolver, usually over UDP port 53 or encrypted DNS. The answer comes back: 203.0.113.20. Chapter 4 follows the resolver’s side.'},
+ {ph:'Get packets there: IP'},
+ {a:'browser',b:'router',m:'packet for 203.0.113.20',h:'IP routes packets hop by hop',p:'Everything is sent as IP packets carrying a source and destination address. Each router looks only at the destination and forwards the packet one hop closer; none knows the whole path.'},
+ {a:'router',b:'server',m:'delivered, TTL 52',h:'Best effort',p:'IP can drop, duplicate or reorder packets. Making delivery reliable is the next layer’s job.'},
+ {ph:'Open a reliable, private channel: TCP and TLS'},
+ {a:'browser',b:'server',m:'TCP SYN',h:'TCP handshake',p:'SYN, SYN-ACK, ACK: one round trip to set up a reliable, ordered byte stream. With HTTP/3, QUIC over UDP replaces TCP and merges this step with the next.'},
+ {a:'browser',b:'server',m:'TLS ClientHello',h:'TLS handshake',p:'In TLS 1.3, one more round trip agrees encryption keys, and a certificate proves this really is shop.example.'},
+ {ph:'Talk: HTTP'},
+ {a:'browser',b:'server',m:'GET / HTTP/2',h:'The HTTP request',p:'A method, a path and headers such as Host, Cookie and Accept, all inside the encrypted connection.'},
+ {a:'server',b:'browser',m:'200 OK, text/html',h:'The response',p:'A status code, headers and a body. The browser parses the HTML and requests the stylesheets, scripts and images it references, reusing the same connection.'}
+ ]},
+npip:{
+ nodes:{dhcp:{x:8,y:44,w:150,h:62,t:'DHCP server',s:'in the home router'},isp:{x:470,y:44,w:200,h:62,t:'ISP router',s:'routing table'},laptop:{x:8,y:190,w:150,h:62,t:'Laptop',s:'192.168.1.20'},nat:{x:220,y:190,w:170,h:62,t:'Home router',s:'NAT, public 198.51.100.7'},core:{x:470,y:190,w:200,h:62,t:'Internet core',s:'routes learned by BGP'},dc:{x:470,y:330,w:200,h:62,t:'Data-centre edge',s:'owns 203.0.113.0/24'}},
+ steps:[
+ {ph:'Joining a network'},
+ {a:'dhcp',b:'laptop',m:'you are 192.168.1.20/24',h:'DHCP hands out addresses',p:'When a device joins a network, DHCP gives it an IP address, a subnet mask, a default gateway and DNS servers.'},
+ {a:'laptop',b:'nat',m:'to 203.0.113.20: not local',h:'Local or remote?',p:'The laptop compares the destination with its own subnet, 192.168.1.0/24. It is outside, so the packet goes to the default gateway. On the local network, ARP finds the gateway’s hardware (MAC) address.'},
+ {ph:'Out to the internet'},
+ {a:'nat',b:'isp',m:'source → 198.51.100.7:40211',h:'Network address translation',p:'Private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) are not routed on the internet. The router rewrites the source to its one public address and a port, and remembers the mapping.'},
+ {a:'isp',b:'core',m:'longest prefix match',h:'Routing tables',p:'Each router chooses the most specific route that matches the destination and forwards the packet. Every hop decrements the TTL field, so a packet caught in a loop eventually dies.'},
+ {a:'core',b:'dc',m:'203.0.113.0/24 is over here',h:'BGP joins the networks',p:'The internet is tens of thousands of independent networks (autonomous systems). With BGP they announce which address blocks they can reach, and routers build their tables from those announcements.'},
+ {ph:'The way back'},
+ {a:'dc',b:'nat',m:'reply to 198.51.100.7:40211',h:'Back through NAT',p:'The home router looks up the mapping and forwards the reply to 192.168.1.20. Unsolicited inbound packets match no mapping and are dropped. IPv6, with 128-bit addresses, gives every device a global address and makes NAT unnecessary.'}
+ ]},
+nptcp:{
+ nodes:{dns:{x:470,y:44,w:200,h:62,t:'DNS server',s:'UDP port 53'},client:{x:8,y:190,w:150,h:62,t:'Client',s:'port 52814'},server:{x:470,y:190,w:200,h:62,t:'Web server',s:'TCP port 443'},video:{x:470,y:330,w:200,h:62,t:'Video-call peer',s:'UDP media'}},
+ steps:[
+ {ph:'TCP: a reliable byte stream'},
+ {a:'client',b:'server',m:'SYN seq=1000',h:'Connect first',p:'TCP sets up a connection before any data flows. Each side picks a random starting sequence number.'},
+ {a:'server',b:'client',m:'SYN-ACK seq=5000 ack=1001',h:'Handshake, one round trip',p:'The server acknowledges and sends its own sequence number; the client’s ACK completes the three-way handshake.'},
+ {a:'client',b:'server',m:'ACK + bytes 1001–2460',h:'Every byte is numbered',p:'Sequence numbers let the receiver put segments back in order and spot gaps. Anything not acknowledged in time is sent again.'},
+ {a:'server',b:'client',m:'ACK 2461, window 64 KB',h:'Acknowledged, with a window',p:'Flow control (the receive window) stops the sender overrunning the receiver; congestion control stops it overrunning the network. The deep dive shows both.'},
+ {ph:'UDP: just datagrams'},
+ {a:'client',b:'dns',m:'one datagram: A? shop.example',h:'No connection, no guarantees',p:'UDP sends independent datagrams with ports and a checksum and nothing else: no handshake, retransmission or ordering. Ideal for one-packet exchanges like DNS.'},
+ {a:'client',b:'video',m:'audio frame 812',h:'When late is as bad as lost',p:'Calls, games and live video would rather skip a late packet than wait for it. QUIC, the base of HTTP/3, builds its own reliable, encrypted streams on top of UDP.'}
+ ]},
+npdns:{
+ nodes:{root:{x:470,y:44,w:200,h:62,t:'Root servers',s:'13 names, anycast'},stub:{x:8,y:190,w:150,h:62,t:'Your laptop',s:'stub resolver'},rec:{x:220,y:190,w:170,h:62,t:'Recursive resolver',s:'ISP, 1.1.1.1, VPC'},tld:{x:470,y:190,w:200,h:62,t:'.com TLD servers',s:'run by Verisign'},auth:{x:470,y:330,w:200,h:62,t:'Authoritative server',s:'ns1.dnshost.net'}},
+ steps:[
+ {ph:'Recursive resolution'},
+ {a:'stub',b:'rec',m:'A? shop.example.com',h:'Ask one resolver to do the work',p:'Your device does not walk the DNS tree itself. It sends one question to a recursive resolver and waits for a final answer.'},
+ {a:'rec',b:'root',m:'shop.example.com?',h:'Start at the root',p:'With an empty cache, the resolver asks a root server. The root knows only who runs each top-level domain. There are 13 root server names, served from well over a thousand anycast sites.'},
+ {a:'root',b:'rec',m:'referral: ask .com servers',h:'A referral, not an answer',p:'The root returns the name servers for .com.'},
+ {a:'rec',b:'tld',m:'shop.example.com?',h:'Ask the top-level domain',p:'The .com servers know which name servers each .com domain uses, as set at the registrar.'},
+ {a:'tld',b:'rec',m:'NS ns1.dnshost.net',h:'Another referral',p:'Now the resolver knows the domain’s authoritative servers.'},
+ {a:'rec',b:'auth',m:'A? shop.example.com',h:'Ask the authority',p:'The authoritative server holds the zone file for example.com.'},
+ {a:'auth',b:'rec',m:'203.0.113.20, TTL 300',h:'The answer',p:'An address, and how long it may be cached: 300 seconds.'},
+ {a:'rec',b:'stub',m:'203.0.113.20',mark:{rec:'lead'},h:'Everything is cached',p:'The resolver caches the answer and every referral for its TTL. The next lookup under .com skips the root, and the next one for shop.example.com is answered instantly.'}
+ ]},
+nptls:{
+ nodes:{client:{x:8,y:190,w:150,h:62,t:'Browser',s:'TLS 1.3 client'},server:{x:470,y:190,w:200,h:62,t:'shop.example',s:'certificate + private key'},store:{x:8,y:330,w:150,h:62,t:'Trust store',s:'root CAs in OS/browser'}},
+ steps:[
+ {ph:'One round trip'},
+ {a:'client',b:'server',m:'ClientHello: key share, SNI',h:'ClientHello',p:'The client offers cipher suites and sends a key share at once, guessing which key-exchange group the server will choose. SNI names the site, so one IP address can serve many certificates. Most browsers now lead with a hybrid post-quantum group, X25519MLKEM768.'},
+ {a:'server',b:'client',m:'ServerHello: key share',h:'Keys agreed',p:'From the two key shares, both sides derive the same secret (Diffie-Hellman). Everything after this point is encrypted, including the certificate.'},
+ {a:'server',b:'client',m:'{Certificate, CertificateVerify, Finished}',h:'Proof of identity',p:'The server sends its certificate chain and signs the handshake transcript with the certificate’s private key, proving it holds that key.'},
+ {a:'client',b:'store',m:'chains to a trusted root?',h:'Verify the certificate',p:'The browser checks that the name matches, the dates are valid and the chain leads to a root in its trust store. Public certificates issued since March 2026 last at most 200 days.'},
+ {a:'client',b:'server',m:'{Finished} + GET /',h:'Data after one round trip',p:'The client completes the handshake and sends its HTTP request in the same flight. TLS 1.2 needed two round trips; a resumed session can even send data in the first flight (0-RTT).'},
+ {a:'server',b:'client',m:'{200 OK}',h:'Encrypted records',p:'Data is encrypted and authenticated with AES-GCM or ChaCha20-Poly1305. Forward secrecy: stealing the server’s key later cannot decrypt this recorded session.'}
+ ]},
+nphttp:{
+ nodes:{req:{x:220,y:44,w:170,h:62,t:'Request',s:'method, path, headers'},client:{x:8,y:190,w:150,h:62,t:'Client',s:'browser, app or curl'},server:{x:470,y:190,w:200,h:62,t:'API server',s:'api.shop.example'},res:{x:220,y:330,w:170,h:62,t:'Response',s:'status, headers, body'}},
+ steps:[
+ {ph:'The request'},
+ {a:'client',b:'req',m:'POST /orders HTTP/1.1',h:'Method and target: verb and noun',p:'The method (the verb) says what to do; the target (the noun) names the resource. Here: create something in the orders collection.'},
+ {a:'req',b:'server',m:'Host, Content-Type, Authorization',h:'Headers',p:'Metadata about the request: which site (Host), the body’s format (Content-Type), credentials (Authorization), formats the client accepts (Accept), cache validators and more.'},
+ {a:'req',b:'server',m:'{"sku": "B-1042", "qty": 2}',h:'The body',p:'Optional content, described by Content-Type. GET requests normally have none.'},
+ {ph:'The response'},
+ {a:'server',b:'res',m:'201 Created',h:'A status code',p:'Three digits whose first digit gives the class: 2xx success, 3xx redirection, 4xx the client got something wrong, 5xx the server failed.'},
+ {a:'res',b:'client',m:'Location: /orders/9817',h:'Response headers',p:'Here the URL of the new resource, plus Content-Type, Cache-Control, Set-Cookie and so on.'},
+ {a:'res',b:'client',m:'{"id": 9817, "status": "new"}',h:'The response body',p:'A representation of the resource. HTTP/1.1 writes all this as text; HTTP/2 and HTTP/3 carry the same fields in binary frames, but the meaning, defined once in RFC 9110, is identical in every version.'}
+ ]},
+ipsubnet:{
+ nodes:{vpc:{x:220,y:44,w:170,h:62,t:'VPC 10.0.0.0/16',s:'65,536 addresses'},rt:{x:470,y:44,w:200,h:62,t:'Route tables',s:'one per subnet'},pub:{x:8,y:190,w:150,h:62,t:'Public subnet',s:'10.0.1.0/24'},priv:{x:220,y:190,w:170,h:62,t:'Private subnet',s:'10.0.2.0/24'},db:{x:470,y:190,w:200,h:62,t:'Database subnet',s:'10.0.3.0/24'},igw:{x:8,y:330,w:150,h:62,t:'Internet gateway',s:'to the internet'},natgw:{x:220,y:330,w:170,h:62,t:'NAT gateway',s:'outbound only'}},
+ steps:[
+ {ph:'Carving up an address range'},
+ {a:'vpc',b:'pub',m:'10.0.1.0/24',also:[['vpc','priv','10.0.2.0/24'],['vpc','db','10.0.3.0/24']],h:'CIDR blocks',p:'The number after the slash is how many leading bits are fixed. /16 fixes 10.0, leaving 65,536 addresses; each /24 fixes 10.0.x, leaving 256, of which AWS reserves 5 per subnet. A smaller suffix means a bigger block.'},
+ {a:'rt',b:'db',m:'10.0.0.0/16 → local only',h:'Route tables decide reachability',p:'Every subnet has a route table. The local route lets subnets inside the VPC reach each other. The database subnet has no other route, so it cannot reach the internet at all.'},
+ {ph:'In and out'},
+ {a:'pub',b:'igw',m:'0.0.0.0/0 → internet gateway',h:'Public subnet',p:'A default route to an internet gateway, plus public IP addresses, makes things such as load balancers reachable from the internet.'},
+ {a:'priv',b:'natgw',m:'0.0.0.0/0 → NAT gateway',h:'Private subnet: out, not in',p:'App servers reach the internet (package updates, third-party APIs) through a NAT gateway, but nothing on the internet can connect in to them.'},
+ {a:'natgw',b:'igw',m:'via its public IP',h:'NAT sits in a public subnet',p:'The NAT gateway itself lives in a public subnet and uses the internet gateway.'},
+ {ph:'Firewalls on top'},
+ {a:'priv',b:'db',m:'TCP 5432 allowed',h:'Security groups and network ACLs',p:'Routes say where packets can go; firewalls say which are allowed. Security groups are stateful and attached to instances; network ACLs are stateless and attached to subnets.'}
+ ]},
+ipnat:{
+ nodes:{table:{x:220,y:44,w:170,h:62,t:'NAT table',s:'private ↔ public port'},laptop:{x:8,y:44,w:150,h:62,t:'Laptop',s:'192.168.1.20'},phone:{x:8,y:190,w:150,h:62,t:'Phone',s:'192.168.1.31'},nat:{x:220,y:190,w:170,h:62,t:'Home router',s:'public 198.51.100.7'},srv:{x:470,y:190,w:200,h:62,t:'Web server',s:'203.0.113.20:443'},peer:{x:470,y:330,w:200,h:62,t:'Someone on the internet',s:'tries to connect in'}},
+ steps:[
+ {ph:'Many devices, one public address'},
+ {a:'laptop',b:'nat',m:'from :51000 to srv:443',h:'Outbound from the laptop',p:'Both devices have private addresses that mean nothing outside the home network.'},
+ {a:'nat',b:'table',m:'192.168.1.20:51000 ↔ :40211',h:'A mapping is recorded',p:'The router picks a free public port and remembers which private address and port it stands for.'},
+ {a:'phone',b:'nat',m:'from :51000 to srv:443',h:'Same port, different device',p:'The phone happens to use the same source port.'},
+ {a:'nat',b:'table',m:'192.168.1.31:51000 ↔ :40212',h:'A different public port',p:'Port numbers are what let thousands of connections share one public IP (port address translation).'},
+ {a:'nat',b:'srv',m:'from 198.51.100.7 :40211 and :40212',h:'The server sees one address',p:'To the web server, both devices look like one client, which is why IP-based rate limits can hit whole offices or mobile carriers (carrier-grade NAT).'},
+ {a:'srv',b:'nat',m:'reply to :40212',h:'Replies match a mapping',p:'The router translates the destination back.'},
+ {a:'nat',b:'phone',m:'to 192.168.1.31:51000',h:'Delivered to the phone',p:'Mappings expire after a period of inactivity, so long-idle connections need keep-alives.'},
+ {ph:'Inbound'},
+ {a:'peer',b:'nat',m:'connect to :8080',mark:{peer:'bad'},h:'No mapping, dropped',p:'Nothing inside asked for this, so there is no mapping. Port forwarding opens a specific hole; peer-to-peer apps such as WebRTC use STUN and TURN to get through. With IPv6 each device has a global address and a firewall takes NAT’s gatekeeping role.'}
+ ]},
+iptrace:{
+ nodes:{r1:{x:220,y:44,w:170,h:62,t:'Router 1',s:'home gateway'},r2:{x:470,y:44,w:200,h:62,t:'Router 2',s:'ISP'},host:{x:8,y:190,w:150,h:62,t:'Your machine',s:'runs traceroute'},r3:{x:470,y:190,w:200,h:62,t:'Router 3',s:'transit network'},dest:{x:470,y:330,w:200,h:62,t:'shop.example',s:'203.0.113.20'}},
+ steps:[
+ {ph:'Using TTL to map the path'},
+ {a:'host',b:'r1',m:'probe, TTL = 1',h:'Send a packet that dies after one hop',p:'Every router decrements the time-to-live (hop limit in IPv6) and discards the packet when it reaches zero.'},
+ {a:'r1',b:'host',m:'ICMP time exceeded',h:'Hop 1 reveals itself',p:'The discarding router sends back an ICMP “time exceeded” message from its own address, with the round-trip time.'},
+ {a:'host',b:'r1',m:'probe, TTL = 2',h:'One hop further',p:'Router 1 decrements the TTL to 1 and forwards the probe.'},
+ {a:'r1',b:'r2',m:'TTL = 1',h:'Router 2 gets it',p:'It decrements to zero and discards it.'},
+ {a:'r2',b:'host',m:'ICMP time exceeded',h:'Hop 2 reveals itself',p:'Repeat with TTL 3, 4, 5… to list every hop and its latency.'},
+ {a:'r3',b:'dest',m:'probe arrives',h:'The destination answers',p:'At the end the target replies (port unreachable or an echo reply), and traceroute stops.'},
+ {a:'dest',b:'host',m:'done: 9 hops, 24 ms',h:'Reading the output',p:'A row of * * * means a router does not answer probes, not necessarily that it drops traffic. A jump in latency that persists to every later hop locates a slow link; a jump at one hop only is usually just a busy router’s control plane. mtr runs traceroute continuously.'}
+ ]},
+tcphs:{
+ nodes:{client:{x:8,y:190,w:150,h:62,t:'Client',s:'connect()'},server:{x:470,y:190,w:200,h:62,t:'Server',s:'listen(), accept()'},tw:{x:8,y:330,w:150,h:62,t:'TIME_WAIT',s:'60 s on Linux'},queue:{x:470,y:330,w:200,h:62,t:'SYN and accept queues',s:'backlog'}},
+ steps:[
+ {ph:'Opening'},
+ {a:'client',b:'server',m:'SYN seq=x, MSS 1460, SACK, WS',h:'SYN carries options',p:'Besides a random initial sequence number, the SYN negotiates the maximum segment size, window scaling and selective acknowledgements.'},
+ {a:'server',b:'queue',m:'half-open: SYN_RCVD',h:'The SYN queue',p:'The server keeps half-open connections in a queue. A SYN flood tries to fill it; SYN cookies encode the state in the sequence number so no memory is needed.'},
+ {a:'server',b:'client',m:'SYN-ACK seq=y, ack=x+1',h:'SYN-ACK',p:'The server acknowledges the client’s SYN and sends its own.'},
+ {a:'client',b:'server',m:'ACK y+1 (+ data)',h:'Established',p:'After one round trip both sides are ESTABLISHED, and the connection waits in the accept queue until the application calls accept(). This round trip is why connection reuse (keep-alive, pooling) matters so much.'},
+ {ph:'Closing'},
+ {a:'client',b:'server',m:'FIN',h:'Each direction closes separately',p:'FIN means “I have nothing more to send”. The other side can keep sending until it also sends FIN.'},
+ {a:'server',b:'client',m:'ACK, then FIN',h:'Four-way close',p:'Often the ACK and FIN travel together.'},
+ {a:'client',b:'tw',m:'wait before reusing the ports',mark:{tw:'warn'},h:'TIME_WAIT',p:'The side that closes first waits (60 seconds on Linux) so stray segments from this connection cannot be mistaken for a new one. A client opening thousands of short connections can run out of ports: reuse connections instead.'},
+ {a:'server',b:'client',m:'RST',h:'Abort',p:'RST tears a connection down immediately: “connection refused” when nothing listens on the port, or “connection reset” when a peer or middlebox gives up on it.'}
+ ]},
+tcpcc:{
+ nodes:{cwnd:{x:220,y:44,w:170,h:62,t:'Congestion window',s:'cwnd, sender side'},sender:{x:8,y:190,w:150,h:62,t:'Sender',s:'cwnd = 10 segments'},link:{x:220,y:190,w:170,h:62,t:'Bottleneck link',s:'router queue'},recv:{x:470,y:190,w:200,h:62,t:'Receiver',s:'receive window 64 KB'},loss:{x:220,y:330,w:170,h:62,t:'Segment 23',s:'dropped'}},
+ init:{loss:'off'},
+ steps:[
+ {ph:'Two limits on sending'},
+ {a:'sender',b:'link',m:'segments 1–10',h:'Slow start',p:'A new connection may have about 10 segments (around 14 KB) unacknowledged. Each ACK grows the window, so it roughly doubles every round trip.'},
+ {a:'link',b:'recv',m:'delivered',h:'Data arrives',p:'The receiving application reads it from the socket buffer.'},
+ {a:'recv',b:'link',m:'ACK, window 64 KB',h:'Flow control',p:'Every ACK advertises how much buffer the receiver has left. A slow reader shrinks the window, down to zero, and the sender must pause.'},
+ {a:'link',b:'sender',m:'ACKs',h:'The sender sends min(cwnd, rwnd)',p:'At any time, unacknowledged data is limited by both the congestion window and the receive window.'},
+ {a:'sender',b:'cwnd',m:'10 → 20 → 40 segments',h:'Growing until the network pushes back',p:'Throughput is limited by window ÷ round-trip time, so long-distance links need large windows (the bandwidth-delay product).'},
+ {ph:'Loss'},
+ {a:'link',b:'loss',m:'queue full: drop',mark:{loss:'bad'},h:'Loss signals congestion',p:'When the bottleneck’s queue overflows, a segment is dropped.'},
+ {a:'recv',b:'link',m:'dup ACK 22, 22, 22',h:'Fast retransmit',p:'Later segments keep arriving, so the receiver repeats its last ACK (with SACK blocks saying what it does have). Three duplicates make the sender resend segment 23 at once, without waiting for a timeout.'},
+ {a:'sender',b:'link',m:'resend 23, halve cwnd',mark:{loss:''},h:'Back off, then grow again',p:'The sender cuts its window and grows it again. CUBIC, the Linux default, does this based on loss; BBR instead estimates bandwidth and round-trip time, which helps on lossy or long links.'}
+ ]},
+npquic:{
+ nodes:{streams:{x:220,y:44,w:170,h:62,t:'Streams 1, 2, 3',s:'independent'},client:{x:8,y:190,w:150,h:62,t:'Phone',s:'HTTP/3 client'},server:{x:470,y:190,w:200,h:62,t:'Server',s:'UDP port 443'},wifi:{x:8,y:330,w:150,h:62,t:'Network change',s:'Wi-Fi → 5G'},lost:{x:220,y:330,w:170,h:62,t:'Lost packet',s:'carried stream 2'}},
+ init:{lost:'off'},
+ steps:[
+ {ph:'Handshake'},
+ {a:'client',b:'server',m:'Initial: QUIC + TLS ClientHello',h:'Transport and encryption together',p:'QUIC runs over UDP and carries the TLS 1.3 handshake in its first packets, so a new connection is ready after one round trip instead of TCP’s round trip plus TLS’s.'},
+ {a:'server',b:'client',m:'Handshake: cert, Finished',h:'Always encrypted',p:'Almost all of QUIC’s own headers are encrypted too, so middleboxes cannot meddle with it, which keeps the protocol free to evolve.'},
+ {a:'client',b:'server',m:'0-RTT: GET / (resumed)',h:'0-RTT on return visits',p:'With a ticket from an earlier visit, the client sends requests in its very first flight. Only for idempotent requests: 0-RTT data can be replayed by an attacker.'},
+ {ph:'No head-of-line blocking'},
+ {a:'client',b:'streams',m:'three requests, three streams',h:'Independent streams',p:'HTTP/2 also multiplexes streams, but over one TCP byte stream: one lost segment stalls them all. QUIC knows which stream each packet carries.'},
+ {a:'streams',b:'lost',m:'packet for stream 2 lost',mark:{lost:'warn'},h:'Only stream 2 waits',p:'Streams 1 and 3 keep delivering while stream 2’s data is retransmitted.'},
+ {ph:'Connection migration'},
+ {a:'wifi',b:'server',m:'same connection ID, new IP',mark:{lost:''},h:'Connections survive network changes',p:'QUIC identifies a connection by an ID, not by IP address and port, so a phone moving from Wi-Fi to mobile data keeps its connection and its downloads. QUIC is RFC 9000; HTTP/3 on top of it is RFC 9114.'}
+ ]},
+dnsrec:{
+ nodes:{dig:{x:8,y:190,w:150,h:62,t:'dig',s:'asks for each type'},zone:{x:220,y:190,w:170,h:62,t:'Zone example.com',s:'authoritative server'},a:{x:470,y:30,w:200,h:56,t:'A and AAAA',s:'IPv4 and IPv6 addresses'},cname:{x:470,y:110,w:200,h:56,t:'CNAME',s:'an alias'},mx:{x:470,y:190,w:200,h:56,t:'MX',s:'mail servers'},txt:{x:470,y:270,w:200,h:56,t:'TXT',s:'SPF, DKIM, verification'},caa:{x:470,y:350,w:200,h:56,t:'CAA and HTTPS',s:'CA policy, HTTP/3 hints'}},
+ steps:[
+ {ph:'One name, many record types'},
+ {a:'dig',b:'zone',m:'dig shop.example.com ANY-ish',h:'A zone holds records',p:'Each record has a name, a type, a TTL and data. You ask for a name and a type.'},
+ {a:'zone',b:'a',m:'A 203.0.113.20, AAAA 2001:db8::20',h:'A and AAAA',p:'The addresses for a name. Several A records spread clients across servers (simple round-robin DNS).'},
+ {a:'zone',b:'cname',m:'www → shop.example.com',h:'CNAME: an alias',p:'Points one name at another, which is resolved in turn. A CNAME cannot sit at the zone apex (example.com itself) or alongside other records; providers offer ALIAS or flattening for that.'},
+ {a:'zone',b:'mx',m:'10 mail.example.com',h:'MX: where email goes',p:'Mail servers for the domain, with priorities: lower numbers are tried first.'},
+ {a:'zone',b:'txt',m:'"v=spf1 include:…"',h:'TXT: free text with jobs to do',p:'Used for SPF and DKIM (who may send mail as you), DMARC policies and proving domain ownership to services.'},
+ {a:'zone',b:'caa',m:'0 issue "letsencrypt.org"',h:'CAA and HTTPS records',p:'CAA lists which certificate authorities may issue for the domain. The HTTPS record (RFC 9460) tells browsers up front that HTTP/3 is available, avoiding an extra round trip.'},
+ {a:'zone',b:'dig',m:'NS and SOA',h:'Records about the zone itself',p:'NS records name the authoritative servers; the SOA record holds the zone’s serial number and its negative-caching TTL.'}
+ ]},
+dnsttl:{
+ nodes:{admin:{x:8,y:44,w:150,h:62,t:'You',s:'moving the site'},auth:{x:220,y:44,w:170,h:62,t:'Authoritative',s:'example.com zone'},users:{x:8,y:190,w:150,h:62,t:'Users',s:'all over the world'},res:{x:220,y:190,w:170,h:62,t:'Resolvers',s:'cached copies'},old:{x:470,y:190,w:200,h:62,t:'Old server',s:'198.51.100.50'},new:{x:470,y:330,w:200,h:62,t:'New server',s:'203.0.113.20'}},
+ init:{new:'off'},
+ steps:[
+ {ph:'How caching works'},
+ {a:'users',b:'res',m:'A? shop.example.com',h:'Resolvers answer from cache',p:'Most lookups never reach your servers: resolvers keep answers until the TTL runs out.'},
+ {a:'res',b:'auth',m:'cache miss',h:'Ask the authority',p:'Only when its copy has expired does a resolver ask again.'},
+ {a:'auth',b:'res',m:'198.51.100.50, TTL 3600',h:'Cached for an hour',p:'With a one-hour TTL, a change can take up to an hour to reach everyone, longer with resolvers that hold on past the TTL.'},
+ {a:'res',b:'old',m:'traffic to the old server',h:'Users go where the cache says',p:'Each user connects to whatever address their resolver has cached.'},
+ {ph:'Moving a site safely'},
+ {a:'admin',b:'auth',m:'TTL 3600 → 60, a day early',h:'Lower the TTL first',p:'Then wait at least the old TTL, so every cached copy now expires within a minute.'},
+ {a:'admin',b:'auth',m:'A → 203.0.113.20',mark:{new:''},h:'Then change the record',p:'Resolvers pick up the new address within about a minute.'},
+ {a:'res',b:'new',m:'most traffic moves in minutes',mark:{old:'warn'},h:'Keep the old server running',p:'Some resolvers, long-lived connections and applications that cache DNS themselves (JVMs, connection pools) lag behind. Watch traffic on the old server fall to zero before shutting it down, then raise the TTL again.'},
+ {ph:'Negative caching'},
+ {a:'res',b:'users',m:'NXDOMAIN, cached too',h:'“Does not exist” is cached as well',p:'If someone looked up a name before you created it, the NXDOMAIN answer is cached for the SOA’s negative TTL, so the new record can seem slow to appear.'}
+ ]},
+dnssec:{
+ nodes:{root:{x:470,y:44,w:200,h:62,t:'Root zone',s:'the trust anchor'},client:{x:8,y:190,w:150,h:62,t:'Browser',s:'encrypted DNS'},res:{x:220,y:190,w:170,h:62,t:'Validating resolver',s:'checks signatures'},com:{x:470,y:190,w:200,h:62,t:'.com zone',s:'DS for example.com'},spoof:{x:220,y:330,w:170,h:62,t:'Attacker',s:'forges an answer'},zone:{x:470,y:330,w:200,h:62,t:'example.com zone',s:'signed records'}},
+ steps:[
+ {ph:'Encrypted DNS: privacy'},
+ {a:'client',b:'res',m:'DoH: POST /dns-query',h:'Hiding queries from the network',p:'Classic DNS is plain UDP that anyone on the path can read or alter. DNS over HTTPS (port 443) and DNS over TLS (port 853) encrypt the hop to the resolver. They protect privacy, not the truth of the answer.'},
+ {ph:'DNSSEC: authenticity'},
+ {a:'zone',b:'res',m:'A record + RRSIG',h:'Signed records',p:'A DNSSEC-signed zone publishes a signature (RRSIG) for every set of records, and its public keys (DNSKEY).'},
+ {a:'com',b:'res',m:'DS for example.com, signed',h:'The parent vouches for the child',p:'The parent zone publishes a fingerprint of the child’s key (a DS record), signed with the parent’s own key.'},
+ {a:'root',b:'res',m:'DS for .com, root key',h:'A chain to the trust anchor',p:'Resolvers ship with the root zone’s key. Following DS records down from the root, they can verify every signature on the way.'},
+ {a:'res',b:'client',m:'verified: 203.0.113.20',h:'An authenticated answer',p:'The resolver sets the “authenticated data” flag on the answer.'},
+ {a:'spoof',b:'res',m:'forged A record',mark:{spoof:'bad'},h:'Forgeries fail',p:'A spoofed or cache-poisoned answer has no valid signature, so a validating resolver returns SERVFAIL instead of a wrong address. Adoption is uneven: many large domains are still unsigned, and a broken signature takes a domain offline for validating users.'}
+ ]},
+tlscert:{
+ nodes:{acme:{x:8,y:44,w:150,h:62,t:'ACME client',s:'certbot, cert-manager'},ca:{x:220,y:44,w:170,h:62,t:'Certificate authority',s:'e.g. Let’s Encrypt'},ct:{x:470,y:44,w:200,h:62,t:'CT logs',s:'public, append-only'},server:{x:8,y:190,w:150,h:62,t:'Your server',s:'leaf + intermediate'},browser:{x:470,y:190,w:200,h:62,t:'Browser',s:'validates the chain'},inter:{x:220,y:330,w:170,h:62,t:'Intermediate CA',s:'signed the leaf'},root:{x:470,y:330,w:200,h:62,t:'Root store',s:'in the OS or browser'}},
+ steps:[
+ {ph:'Getting a certificate'},
+ {a:'acme',b:'ca',m:'order + prove control',h:'ACME automates issuance',p:'The CA checks that you control the domain: a file served over HTTP (HTTP-01), a DNS TXT record (DNS-01) or a special TLS handshake (TLS-ALPN-01).'},
+ {a:'ca',b:'ct',m:'log the certificate',h:'Certificate Transparency',p:'Every public certificate is recorded in public CT logs, and browsers reject certificates without proof of logging. Domain owners can watch the logs for certificates they never asked for.'},
+ {a:'ca',b:'acme',m:'leaf + intermediate',h:'Short lifetimes',p:'Public certificates issued since 15 March 2026 last at most 200 days; the limit falls to 100 days in March 2027 and 47 days in 2029. Renewal has to be automated.'},
+ {ph:'Validating'},
+ {a:'server',b:'browser',m:'leaf + intermediate',h:'The server sends the chain',p:'Its own (leaf) certificate plus the intermediate that signed it. Forgetting the intermediate is a classic mistake that works in some clients and fails in others.'},
+ {a:'browser',b:'inter',m:'leaf signed by this?',h:'Check each signature',p:'The leaf’s signature must verify with the intermediate’s public key.'},
+ {a:'inter',b:'root',m:'signed by a trusted root?',h:'Up to a trusted root',p:'The intermediate must be signed by a root that is already in the trust store. The root itself is never sent.'},
+ {a:'root',b:'browser',m:'chain OK',h:'And the rest',p:'The name must match the certificate’s subjectAltName, the dates must be valid and CT proofs present. Revocation is moving from OCSP to browser-distributed revocation lists; Let’s Encrypt has already dropped OCSP.'}
+ ]},
+tlsmtls:{
+ nodes:{ca:{x:220,y:44,w:170,h:62,t:'Internal CA',s:'short-lived certs'},orders:{x:8,y:190,w:150,h:62,t:'orders service',s:'client certificate'},pay:{x:470,y:190,w:200,h:62,t:'payments service',s:'server certificate'},mesh:{x:8,y:330,w:150,h:62,t:'Service mesh',s:'Istio, Linkerd'},policy:{x:470,y:330,w:200,h:62,t:'Authorization',s:'who may call what'}},
+ steps:[
+ {ph:'Both sides prove who they are'},
+ {a:'ca',b:'orders',m:'cert: spiffe://shop/orders',also:[['ca','pay','cert: spiffe://shop/payments']],h:'Every service gets an identity',p:'An internal CA issues each workload a certificate naming its identity, often as a SPIFFE ID, valid for hours rather than months.'},
+ {a:'orders',b:'pay',m:'ClientHello',h:'An ordinary TLS start',p:'The caller connects as in any TLS handshake.'},
+ {a:'pay',b:'orders',m:'cert + CertificateRequest',h:'The server asks for a certificate',p:'In normal web TLS only the server proves its identity. Here the server also requests one from the client.'},
+ {a:'orders',b:'pay',m:'client cert + CertificateVerify',h:'Mutual TLS',p:'The client sends its certificate and signs the handshake. Now each side knows exactly which service is on the other end, without passwords or API keys.'},
+ {a:'pay',b:'policy',m:'caller = orders',h:'Identity feeds authorization',p:'The verified identity drives policy: orders may call POST /charge; the reporting service may not. This is a core of zero-trust networking.'},
+ {a:'mesh',b:'orders',m:'rotate before expiry',h:'Automation makes it practical',p:'Sidecars or the mesh’s data plane obtain, rotate and present certificates automatically, so application code never touches them.'}
+ ]},
+tlshsts:{
+ nodes:{mitm:{x:220,y:44,w:170,h:62,t:'Attacker',s:'on café Wi-Fi'},user:{x:8,y:190,w:150,h:62,t:'Browser',s:'types shop.example'},site:{x:470,y:190,w:200,h:62,t:'shop.example',s:'HTTPS only'},hsts:{x:8,y:330,w:150,h:62,t:'HSTS list',s:'remembered, preloaded'}},
+ steps:[
+ {ph:'Without HSTS'},
+ {a:'user',b:'mitm',m:'http://shop.example',h:'The first request is plain HTTP',p:'Typing a bare domain starts with http://. Normally the site redirects to HTTPS, but someone on the network sees that first request.'},
+ {a:'mitm',b:'site',m:'HTTPS to the real site',h:'SSL stripping',p:'The attacker talks HTTPS to the real site and keeps serving you plain HTTP, reading and changing everything, passwords included.'},
+ {a:'mitm',b:'user',m:'plain HTTP copy',mark:{mitm:'bad'},h:'No padlock, no warning',p:'Nothing looks broken unless the user notices the missing padlock.'},
+ {ph:'With HSTS'},
+ {a:'hsts',b:'user',m:'shop.example: HTTPS only',mark:{mitm:'off'},h:'Strict-Transport-Security',p:'After one HTTPS visit, the header Strict-Transport-Security: max-age=31536000; includeSubDomains makes the browser use HTTPS for that site for a year. The preload list builds it into browsers so even the first visit is protected.'},
+ {a:'user',b:'site',m:'https:// directly',h:'No plain-HTTP request ever leaves',p:'The browser upgrades the URL internally, and certificate errors on HSTS sites cannot be clicked through.'}
+ ]},
+httpverbs:{
+ nodes:{coll:{x:470,y:44,w:200,h:62,t:'/orders',s:'the collection'},client:{x:8,y:190,w:150,h:62,t:'Client',s:'a REST API caller'},item:{x:470,y:190,w:200,h:62,t:'/orders/9817',s:'one order'},sub:{x:470,y:330,w:200,h:62,t:'/orders/9817/items',s:'a sub-collection'}},
+ steps:[
+ {ph:'Nouns: resources named by URLs'},
+ {a:'client',b:'coll',m:'GET /orders?status=new&page=2',h:'Resources are nouns',p:'A URL names a thing, not an action: /orders is the collection, /orders/9817 one member. Filters, sorting and paging go in the query string. Verbs do not belong in paths: not /getOrders or /orders/9817/delete.'},
+ {ph:'Verbs: the methods'},
+ {a:'client',b:'coll',m:'POST /orders',h:'POST creates',p:'POST asks the collection to create a new member; the server picks the ID and answers 201 Created with a Location header. It is not idempotent: sending it twice creates two orders, so retries need an Idempotency-Key header.'},
+ {a:'client',b:'item',m:'GET /orders/9817',h:'GET reads',p:'Safe (no side effects) and idempotent, so responses can be cached and requests retried freely. Never change data on GET: crawlers, prefetchers and link previews call GET.'},
+ {a:'client',b:'item',m:'PUT /orders/9817',h:'PUT replaces',p:'The body is the complete new state. Idempotent: sending the same PUT twice leaves the same result, so it is safe to retry. PUT can also create a resource at a URL the client chooses.'},
+ {a:'client',b:'item',m:'PATCH /orders/9817',h:'PATCH changes part',p:'Only the fields sent change, for example as JSON Merge Patch (RFC 7396). Not guaranteed idempotent: “add 1 to quantity” is not.'},
+ {a:'client',b:'item',m:'DELETE /orders/9817',h:'DELETE removes',p:'Idempotent: deleting something already gone leaves the same state, though the second call may return 404.'},
+ {a:'client',b:'sub',m:'GET /orders/9817/items',h:'Relationships as sub-resources',p:'Nest one level for things owned by a parent. Deeper nesting gets unwieldy; link by ID instead.'},
+ {a:'client',b:'coll',m:'QUERY /orders + JSON body',h:'New in 2026: QUERY',p:'Searches too complex for a URL used to need POST, losing caching and safe retries. QUERY (RFC 10008, June 2026) carries the query in the body yet is safe and idempotent. HEAD (headers only) and OPTIONS (what is allowed, used by CORS) complete the common set.'}
+ ]},
+httpstatus:{
+ nodes:{client:{x:8,y:190,w:150,h:62,t:'Client',s:'reads the status first'},s2:{x:470,y:30,w:200,h:56,t:'2xx Success',s:'200, 201, 202, 204'},s3:{x:470,y:110,w:200,h:56,t:'3xx Redirection',s:'301, 304, 307, 308'},s4:{x:470,y:190,w:200,h:56,t:'4xx Client error',s:'400, 401, 403, 404, 429'},s5:{x:470,y:270,w:200,h:56,t:'5xx Server error',s:'500, 502, 503, 504'},s1:{x:470,y:350,w:200,h:56,t:'1xx Informational',s:'100, 101, 103'}},
+ steps:[
+ {ph:'2xx: it worked'},
+ {a:'s2',b:'client',m:'200 OK',h:'200 OK',p:'The request succeeded; the body holds the result.'},
+ {a:'s2',b:'client',m:'201 Created, Location: /orders/9817',h:'201, 202, 204',p:'201 Created: a new resource exists at Location. 202 Accepted: queued, not done yet. 204 No Content: done, nothing to send back (common for PUT and DELETE).'},
+ {ph:'3xx: look elsewhere'},
+ {a:'s3',b:'client',m:'301 / 308 Moved Permanently',h:'Permanent and temporary moves',p:'301 and 308 mean the URL has changed for good; clients and search engines update. 302 and 307 are temporary. 307 and 308 guarantee the method and body are kept, so a POST stays a POST.'},
+ {a:'s3',b:'client',m:'304 Not Modified',h:'Use your cached copy',p:'The answer to a conditional request: nothing changed since your ETag, so no body is sent.'},
+ {ph:'4xx: the client must change something'},
+ {a:'s4',b:'client',m:'400 Bad Request / 422',h:'Malformed or invalid',p:'400: the server cannot parse the request. 422 Unprocessable Content: well-formed but fails validation, such as a quantity of −3.'},
+ {a:'s4',b:'client',m:'401 vs 403',h:'Who are you? vs not allowed',p:'401 Unauthorized really means unauthenticated: no valid credentials, and it comes with a WWW-Authenticate challenge. 403 Forbidden: you are known but not permitted. Some APIs answer 404 instead of 403 to avoid revealing that a resource exists.'},
+ {a:'s4',b:'client',m:'404 / 409 / 412 / 429',h:'Missing, conflicting, too many',p:'404 Not Found. 409 Conflict: clashes with the current state, such as a duplicate. 412 Precondition Failed: an If-Match check failed. 429 Too Many Requests, with Retry-After.'},
+ {ph:'5xx: the server failed'},
+ {a:'s5',b:'client',m:'500 / 502 / 503 / 504',h:'Not the client’s fault',p:'500: an unhandled error. 502 Bad Gateway: a proxy got a bad answer upstream. 503 Service Unavailable: overloaded or in maintenance, often with Retry-After. 504 Gateway Timeout: the upstream did not answer in time. Idempotent requests may be retried with backoff.'},
+ {ph:'1xx: interim'},
+ {a:'s1',b:'client',m:'101 / 103',h:'Informational',p:'101 Switching Protocols upgrades a connection to WebSocket. 103 Early Hints lets the browser start loading assets while the server is still building the page.'}
+ ]},
+httpcache:{
+ nodes:{entry:{x:8,y:44,w:150,h:62,t:'Cached copy',s:'ETag "v7", max-age 60'},browser:{x:8,y:190,w:150,h:62,t:'Browser',s:'private cache'},cdn:{x:220,y:190,w:170,h:62,t:'CDN',s:'shared cache'},origin:{x:470,y:190,w:200,h:62,t:'Origin',s:'api.shop.example'}},
+ steps:[
+ {ph:'Fresh: no request at all'},
+ {a:'origin',b:'cdn',m:'200, ETag "v7", max-age=60',h:'The origin labels the response',p:'Cache-Control says how long it stays fresh (max-age for everyone, s-maxage for shared caches); the ETag is a version tag for the content.'},
+ {a:'cdn',b:'browser',m:'200 (stored at the edge)',h:'Shared and private copies',p:'The CDN keeps one copy for everyone nearby; the browser keeps its own.'},
+ {a:'browser',b:'entry',m:'reuse for 60 s',h:'Fresh responses cost nothing',p:'Within max-age the browser does not even ask. That is why versioned file names (app.3f9a.js) with year-long max-age are the norm for static assets.'},
+ {ph:'Stale: ask whether it changed'},
+ {a:'browser',b:'cdn',m:'If-None-Match: "v7"',h:'A conditional request',p:'After max-age the copy is stale, not useless. The browser asks “has it changed since v7?”. If-Modified-Since does the same with dates.'},
+ {a:'cdn',b:'origin',m:'If-None-Match: "v7"',h:'Passed through if the CDN is stale too',p:'The CDN revalidates on behalf of everyone behind it.'},
+ {a:'origin',b:'cdn',m:'304 Not Modified',h:'304: still good',p:'Headers only, no body: a few hundred bytes instead of the whole resource.'},
+ {a:'cdn',b:'browser',m:'304',h:'Fresh again',p:'Both caches restart the freshness clock.'},
+ {ph:'Safe updates'},
+ {a:'browser',b:'cdn',m:'PUT, If-Match: "v7"',h:'Optimistic concurrency',p:'On a write, If-Match means “only if it is still v7”. Writes pass through the CDN to the origin.'},
+ {a:'origin',b:'cdn',m:'412 Precondition Failed',h:'No lost updates',p:'Someone else changed it first, so the write is refused instead of silently overwriting their change. The client re-reads and tries again.'}
+ ]},
+httpvers:{
+ nodes:{b11:{x:8,y:44,w:150,h:62,t:'HTTP/1.1',s:'text, ~6 connections'},s11:{x:470,y:44,w:200,h:62,t:'Server',s:'over TCP + TLS'},b2:{x:8,y:190,w:150,h:62,t:'HTTP/2',s:'binary, 1 connection'},s2:{x:470,y:190,w:200,h:62,t:'Server',s:'over TCP + TLS'},b3:{x:8,y:330,w:150,h:62,t:'HTTP/3',s:'over QUIC'},s3:{x:470,y:330,w:200,h:62,t:'Server',s:'over UDP'}},
+ steps:[
+ {ph:'HTTP/1.1 (RFC 9112)'},
+ {a:'b11',b:'s11',m:'GET /app.js',h:'One request at a time per connection',p:'Plain-text messages. A connection can be reused (keep-alive), but carries one request at a time, so a slow response blocks the ones behind it: head-of-line blocking.'},
+ {a:'s11',b:'b11',m:'200, then the next request',h:'Workaround: more connections',p:'Browsers open about six connections per host, and sites used to bundle files and spread them over several domains.'},
+ {ph:'HTTP/2 (RFC 9113)'},
+ {a:'b2',b:'s2',m:'streams 1, 3, 5, 7 interleaved',h:'Multiplexing',p:'Binary frames let many requests share one connection at once, and HPACK compresses repeated headers. But underneath is still one TCP byte stream: a single lost packet stalls every stream.'},
+ {a:'s2',b:'b2',m:'frames for 3, 1, 7, 5',h:'Responses interleave',p:'Each frame carries a stream ID, so responses arrive in whatever order is ready.'},
+ {ph:'HTTP/3 (RFC 9114)'},
+ {a:'s3',b:'b3',m:'Alt-Svc: h3=":443"',h:'Discovered, then used',p:'Servers advertise HTTP/3 with an Alt-Svc header or an HTTPS DNS record; the browser switches on the next connection.'},
+ {a:'b3',b:'s3',m:'QUIC streams over UDP',h:'Same meaning, better transport',p:'The same methods, status codes and headers, but over QUIC: loss on one stream does not stall the others, setup is faster, and connections survive network changes. Most traffic from modern browsers to large sites now uses HTTP/2 or HTTP/3.'}
+ ]},
+httpcors:{
+ nodes:{page:{x:8,y:190,w:150,h:62,t:'app.shop.example',s:'JavaScript fetch()'},browser:{x:220,y:190,w:170,h:62,t:'Browser',s:'same-origin policy'},api:{x:470,y:190,w:200,h:62,t:'api.shop.example',s:'a different origin'},evil:{x:8,y:330,w:150,h:62,t:'evil.example',s:'another site’s script'}},
+ steps:[
+ {ph:'A cross-origin request'},
+ {a:'page',b:'browser',m:'fetch(api…/orders/9817, PUT)',h:'Different origin',p:'An origin is scheme + host + port. app.shop.example and api.shop.example differ, so the same-origin policy applies: a script may not read another origin’s responses unless that origin allows it.'},
+ {a:'browser',b:'api',m:'OPTIONS (preflight)',h:'Preflight',p:'For anything beyond a simple GET or form POST (PUT, DELETE, JSON bodies, custom headers), the browser first asks with OPTIONS, sending Origin and Access-Control-Request-Method.'},
+ {a:'api',b:'browser',m:'Allow-Origin: https://app.shop.example',h:'The server opts in',p:'Access-Control-Allow-Origin, -Methods and -Headers list what is allowed; Access-Control-Max-Age lets the browser cache the answer.'},
+ {a:'browser',b:'api',m:'PUT /orders/9817',h:'Then the real request',p:'Sent only if the preflight allowed it.'},
+ {a:'api',b:'browser',m:'200 + Allow-Origin',h:'The response is checked again',p:'The actual response must also carry Access-Control-Allow-Origin.'},
+ {a:'browser',b:'page',m:'response readable',h:'The script gets the data',p:'Only now can the page’s JavaScript read the body.'},
+ {ph:'What CORS does and does not do'},
+ {a:'evil',b:'browser',m:'fetch(api…, with cookies)',mark:{evil:'bad'},h:'Other sites are refused',p:'evil.example is not allowed, so its script cannot read the response. CORS is enforced only by browsers: it is not authentication, and curl or a server ignores it. Never echo back any Origin together with Access-Control-Allow-Credentials: true.'}
+ ]},
+httprt:{
+ nodes:{ws:{x:470,y:44,w:200,h:62,t:'WebSocket server',s:'chat'},client:{x:8,y:190,w:150,h:62,t:'Client',s:'browser or service'},sse:{x:470,y:190,w:200,h:62,t:'SSE endpoint',s:'live scores'},grpc:{x:470,y:330,w:200,h:62,t:'gRPC service',s:'inventory'}},
+ steps:[
+ {ph:'WebSocket: two-way'},
+ {a:'client',b:'ws',m:'GET /chat, Upgrade: websocket',h:'Starts as HTTP',p:'The client asks to upgrade an HTTP/1.1 connection (HTTP/2 and HTTP/3 have their own extended CONNECT mechanism).'},
+ {a:'ws',b:'client',m:'101 Switching Protocols',h:'Then switches protocol',p:'From here the connection carries WebSocket frames, not HTTP messages.'},
+ {a:'client',b:'ws',m:'frame: "on my way"',h:'Full duplex',p:'Either side can send a message at any moment. Used for chat, multiplayer games and collaborative editing. Load balancers must allow long-lived connections, and fan-out across servers needs a pub/sub backbone such as Redis.'},
+ {ph:'Server-Sent Events: one-way'},
+ {a:'client',b:'sse',m:'GET /scores, Accept: text/event-stream',h:'A response that never ends',p:'An ordinary HTTP request whose response stays open; the server writes events as they happen.'},
+ {a:'sse',b:'client',m:'data: {"home": 2, "away": 1}',h:'Simple streaming',p:'Text events with built-in reconnection (Last-Event-ID). Simpler than WebSockets when only the server talks, and how many AI APIs stream their output token by token.'},
+ {ph:'gRPC: service-to-service RPC'},
+ {a:'client',b:'grpc',m:'POST /inventory.Stock/Reserve',h:'RPC over HTTP/2',p:'Methods are defined in Protocol Buffers; messages are compact binary. gRPC supports streaming both ways, deadlines and its own status codes. Browsers need gRPC-Web or a proxy.'},
+ {a:'grpc',b:'client',m:'grpc-status: 0 (OK)',h:'Its own status codes',p:'The HTTP status is 200 even for failures; the outcome is in the grpc-status trailer (NOT_FOUND, DEADLINE_EXCEEDED, UNAVAILABLE and so on).'}
  ]}
 };

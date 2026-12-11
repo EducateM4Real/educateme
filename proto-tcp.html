@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TCP, UDP and QUIC</title>
+<meta name="claude:search" content="Deep dive: TCP, UDP and QUIC. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="protocols.html#nptcp">← Internet protocols: TCP and UDP</a>
+<h1>Deep dive: TCP, UDP and QUIC</h1>
+<p>The TCP connection lifecycle from SYN to TIME_WAIT, how flow control and congestion control decide how fast data may be sent, and how QUIC rebuilds reliable transport on UDP for HTTP/3.</p>
+<nav class="pills" aria-label="On this page"><a href="#tcphs">Opening and closing a connection</a><a href="#tcpcc">Flow control and congestion control</a><a href="#npquic">QUIC and HTTP/3</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="tcphs"><div class="wrap">
+<h2>Opening and closing a connection</h2>
+<p class="lede">The three-way handshake, the queues behind listen(), the four-way close and why TIME_WAIT exists.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="tcphs"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A client sends SYN with options, the server holds a half-open connection, replies SYN-ACK and receives ACK; the connection closes with FIN and ACK, the client waits in TIME_WAIT, and RST aborts."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="tcpcc"><div class="wrap">
+<h2>Flow control and congestion control</h2>
+<p class="lede">Two windows limit how much data can be in flight: one protects the receiver, the other protects the network.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="tcpcc"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A sender in slow start sends segments through a bottleneck; the receiver advertises its window; a segment is dropped, duplicate ACKs trigger a fast retransmit and the sender halves its congestion window."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="npquic"><div class="wrap">
+<h2>QUIC and HTTP/3</h2>
+<p class="lede">A new transport on UDP: faster handshakes, independent streams and connections that survive network changes.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="npquic"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A phone opens a QUIC connection combining transport and TLS handshakes, resumes with 0-RTT, sends three streams where a lost packet only delays one, and keeps the connection when it moves from Wi-Fi to 5G."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>TCP vs UDP vs QUIC</h3><div class="tbl"><table><thead><tr><th></th><th>TCP</th><th>UDP</th><th>QUIC</th></tr></thead><tbody><tr><td>Connection setup</td><td>1 RTT (+1 for TLS 1.3)</td><td>None</td><td>1 RTT including TLS; 0-RTT on resume</td></tr><tr><td>Reliable, ordered</td><td>Yes, one byte stream</td><td>No</td><td>Yes, per stream</td></tr><tr><td>Head-of-line blocking</td><td>Yes</td><td>n/a</td><td>Only within a stream</td></tr><tr><td>Encryption</td><td>Separate (TLS)</td><td>None (DTLS optional)</td><td>Built in, mandatory</td></tr><tr><td>Congestion control</td><td>Yes, in the kernel</td><td>No</td><td>Yes, in user space</td></tr><tr><td>Survives IP change</td><td>No</td><td>n/a</td><td>Yes (connection IDs)</td></tr><tr><td>Used by</td><td>HTTP/1.1, HTTP/2, databases, SSH</td><td>DNS, VoIP, games, video</td><td>HTTP/3, DNS over QUIC</td></tr></tbody></table></div></div><div><h3>TCP states you will see</h3><div class="tbl"><table><thead><tr><th>State</th><th>Meaning</th></tr></thead><tbody><tr><td>LISTEN</td><td>Server waiting for connections</td></tr><tr><td>SYN_SENT / SYN_RCVD</td><td>Handshake in progress</td></tr><tr><td>ESTABLISHED</td><td>Open; data flows</td></tr><tr><td>FIN_WAIT_1/2</td><td>We closed; waiting for the peer</td></tr><tr><td>CLOSE_WAIT</td><td>Peer closed; our app has not. Many of these = a socket leak in your code</td></tr><tr><td>TIME_WAIT</td><td>We closed first; waiting out stray segments</td></tr><tr><td>LAST_ACK</td><td>Waiting for the final ACK</td></tr></tbody></table></div></div><div><h3>Tuning knobs that matter in applications</h3><ul><li>Reuse connections: HTTP keep-alive and database connection pools avoid a handshake per request.</li><li>Set connect and read timeouts on every client; the OS defaults are minutes.</li><li>Enable TCP keep-alive (or application pings) for long idle connections through NAT and load balancers.</li><li><code>TCP_NODELAY</code> disables Nagle’s algorithm for small, latency-sensitive messages.</li><li>Long, fat links (high bandwidth × high RTT) need large socket buffers to fill the pipe.</li><li>Many CLOSE_WAIT sockets mean your code is not closing connections; many TIME_WAIT on a client mean it is not reusing them.</li></ul></div><div><h3>Commands</h3><div class="codebox"><pre><code>ss -tan                          # all TCP sockets with states
+ss -tan state close-wait         # find leaks
+ss -ti dst 203.0.113.20          # cwnd, rtt, retransmits per connection
+sysctl net.ipv4.tcp_congestion_control   # cubic or bbr
+curl --http3 -I https://example.com      # test HTTP/3 (QUIC)</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293: Transmission Control Protocol</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc768">RFC 768: User Datagram Protocol</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9000">RFC 9000: QUIC</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9438">RFC 9438: CUBIC congestion control</a></li><li><a href="https://research.google/pubs/bbr-congestion-based-congestion-control-2/">Google: BBR congestion control</a></li><li><a href="https://hpbn.co/building-blocks-of-tcp/">High Performance Browser Networking: Building blocks of TCP</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Standards and limits checked in December 2026; addresses are from the documentation ranges. <a href="protocols.html#nptcp">Internet protocols: TCP and UDP</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>
