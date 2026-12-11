@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Distributed Systems Design</title>
-<meta name="claude:search" content="An animated explainer series on distributed systems design: scaling a service with load balancers, stateless servers, caches, read replicas and queues; consensus with Raft leader election and log replication; resilience with timeouts, retries with backoff and jitter, bulkheads and circuit breakers; and rate limiting with token buckets and load shedding. Ends with a system design reference: latency numbers, availability nines, back-of-the-envelope estimates and a step-by-step design approach.">
+<meta name="claude:search" content="An animated explainer series on distributed systems design: scaling a service with load balancers, stateless servers, caches, read replicas and queues; with deep dives on load balancing (round robin, least connections, Layer 4 and 7, health checks, DNS and anycast) and caching strategies (cache-aside, read-through, write-through, write-behind, invalidation, stampedes); consensus with Raft leader election and log replication; resilience with timeouts, retries with backoff and jitter, bulkheads and circuit breakers; and rate limiting with token buckets and load shedding. Ends with a system design reference: latency numbers, availability nines, back-of-the-envelope estimates and a step-by-step design approach.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="diagrams.css">
@@ -28,13 +28,14 @@
 <h1>Distributed systems design</h1>
 <p>A distributed system is one where a machine you have never heard of can make your request fail. Four chapters on the ideas that come up in every design: scaling out, agreeing on state, surviving failing dependencies, and controlling load. The <a href="#reference">reference section</a> collects the numbers and the step-by-step approach used in system design reviews and interviews. Replication and sharding are in the <a href="databases.html#replication">database series</a>; queues and events in <a href="messaging.html">messaging platforms</a>.</p>
 <nav aria-label="Chapters"><ol class="route">
-<li><a href="#dsscale"><i>1</i><strong>Scaling a service</strong><span>stateless, cache, replicas</span></a></li><li><a href="#dsraft"><i>2</i><strong>Consensus</strong><span>Raft</span></a></li><li><a href="#dsresil"><i>3</i><strong>Resilience</strong><span>timeouts, retries, breakers</span></a></li><li><a href="#dsrate"><i>4</i><strong>Controlling load</strong><span>rate limits, shedding</span></a></li>
+<li><a href="#dsscale"><i>1</i><strong>Scaling a service</strong><span>load balancing, caching</span></a></li><li><a href="#dsraft"><i>2</i><strong>Consensus</strong><span>Raft</span></a></li><li><a href="#dsresil"><i>3</i><strong>Resilience</strong><span>timeouts, retries, breakers</span></a></li><li><a href="#dsrate"><i>4</i><strong>Controlling load</strong><span>rate limits, shedding</span></a></li>
 </ol></nav>
 </div></header>
 
 <section class="band sec" id="dsscale"><div class="wrap">
 <h2>1. Scaling a service</h2>
 <p class="lede">The standard shape of a web system that has outgrown one server: an edge that absorbs static traffic, stateless servers behind a load balancer, a cache for hot reads, replicas for the rest, and a queue for anything that can wait.</p>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 24px"><a class="more" style="margin:0" href="ds-loadbalancing.html">Deep dive: load balancing (round robin, least connections, L4 vs L7, health checks, global) →</a><a class="more" style="margin:0" href="ds-caching.html">Deep dive: caching strategies (cache-aside, write-through, write-behind, invalidation, stampedes) →</a><a class="more" style="margin:0" href="devops-deploy.html">Related: blue-green and canary deployments →</a></div>
 <div class="grid"><div class="figcol"><div class="card fig" data-k="dsscale"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Users fetch static files from a CDN and send API calls through a load balancer to stateless app servers, which read from a cache and read replicas, write to a primary database, and hand slow jobs to a queue processed by workers."></svg></div><div class="cap"></div></div></div>
 <div><ol class="steps"></ol>
 <dl class="terms"><dt>Vertical vs horizontal scaling</dt><dd>Bigger machines are simple but have a ceiling and a single point of failure; more machines need statelessness and coordination.</dd><dt>Stateless</dt><dd>A server keeps nothing between requests that another server would need. The prerequisite for autoscaling.</dd><dt>Read-your-writes</dt><dd>A user sees their own change immediately, even when other reads come from lagging replicas or caches.</dd></dl></div></div>

@@ -1983,5 +1983,126 @@ dsrate:{
  {a:'gw',b:'bot',m:'429, Retry-After: 2',h:'Rejected cheaply at the edge',p:'Its bucket is empty, so requests are refused with 429 Too Many Requests before they reach the service. Other clients are unaffected because limits are per key.'},
  {ph:'Protecting the service itself'},
  {a:'svc',b:'shed',m:'queue full, p99 rising',mark:{shed:'warn'},h:'Load shedding',p:'Per-client limits do not cap total load. When its queues fill, the service rejects low-priority work (batch jobs, prefetches) first with 503, keeping checkout fast. Rejecting early is far cheaper than timing out late.'}
+ ]},
+lbalgo:{
+ nodes:{clients:{x:8,y:190,w:150,h:62,t:'Requests',s:'1, 2, 3, 4 …'},lb:{x:220,y:190,w:170,h:62,t:'Load balancer',s:'picks a server'},s1:{x:470,y:44,w:200,h:56,t:'Server A',s:'4 vCPU'},s2:{x:470,y:130,w:200,h:56,t:'Server B',s:'4 vCPU'},s3:{x:470,y:216,w:200,h:56,t:'Server C',s:'8 vCPU, weight 2'},s4:{x:470,y:302,w:200,h:56,t:'Server D',s:'4 vCPU'}},
+ steps:[
+ {ph:'Taking turns'},
+ {a:'clients',b:'lb',m:'requests 1, 2, 3, 4',h:'Requests arrive',p:'The load balancer has to choose a server for every request (or, at Layer 4, every connection). The algorithm is that choice.'},
+ {a:'lb',b:'s1',m:'1',also:[['lb','s2','2'],['lb','s3','3'],['lb','s4','4']],h:'Round robin',p:'Each server gets the next request in turn. Simple, stateless and fair when servers are identical and requests cost about the same. It is the default in NGINX and many other load balancers.'},
+ {a:'lb',b:'s3',m:'5 and 6: weight 2',h:'Weighted round robin',p:'A server with twice the capacity gets twice the turns. Weights are also how a canary gets exactly 5% of traffic.'},
+ {ph:'Following the real load'},
+ {a:'lb',b:'s1',m:'request 7',mark:{s2:'warn'},h:'Least connections',p:'Round robin ignores that some requests take 10 ms and others 10 seconds, so server B has piled up nine slow ones. Sending each request to the server with the fewest in flight adapts to slow requests and slow servers. AWS calls it least outstanding requests.'},
+ {a:'lb',b:'s3',m:'sample 2, take the idler',h:'Power of two choices',p:'With many load balancers, each sees only part of the picture, and all of them may rush to the same “least loaded” server. Picking two servers at random and taking the less busy one is almost as good and avoids that herding. Envoy’s least-request policy works this way.'},
+ {ph:'Affinity'},
+ {a:'lb',b:'s4',m:'hash(user 42) → D',mark:{s2:'',s4:'lead'},h:'Hashing: same key, same server',p:'Hashing a key (client IP, user ID, URL) sends that key to the same server every time, which helps local caches. Plain hash-modulo remaps almost every key when a server is added; consistent hashing (ring hash, Maglev) moves only about 1/N of them.'},
+ {a:'s4',b:'lb',m:'D dies: its sessions vanish',mark:{s4:'bad'},h:'The price of stickiness',p:'Sticky sessions, where a cookie pins a user to one server, make load uneven and lose that server’s in-memory state when it fails or is redeployed. Keep servers stateless and use affinity only for cache locality.'}
+ ]},
+lbl4l7:{
+ nodes:{l4:{x:220,y:44,w:170,h:62,t:'Layer 4 balancer',s:'TCP/UDP, e.g. AWS NLB'},tcpb:{x:470,y:44,w:200,h:62,t:'Backend pool',s:'terminates TLS itself'},client:{x:8,y:190,w:150,h:62,t:'Client',s:'HTTPS'},api:{x:470,y:190,w:200,h:62,t:'API pool',s:'/api/*'},l7:{x:220,y:330,w:170,h:62,t:'Layer 7 balancer',s:'HTTP, e.g. AWS ALB'},web:{x:470,y:330,w:200,h:62,t:'Web pool',s:'everything else'}},
+ steps:[
+ {ph:'Layer 4: connections'},
+ {a:'client',b:'l4',m:'TCP SYN to port 443',h:'Layer 4 sees addresses and ports',p:'It balances connections, not requests: it chooses a backend per TCP connection or UDP flow and passes bytes through, usually without decrypting. Very fast, handles millions of connections, offers static IPs and can preserve the client’s IP address.'},
+ {a:'l4',b:'tcpb',m:'whole connection → backend 2',h:'One connection, one backend',p:'Every request on that connection lands on the same backend, so long-lived HTTP/2 or gRPC connections can leave load uneven. The right choice for non-HTTP protocols, databases, MQTT, game servers, or when backends must terminate TLS themselves.'},
+ {ph:'Layer 7: requests'},
+ {a:'client',b:'l7',m:'GET /api/orders, Host: shop.example',h:'Layer 7 terminates TLS and reads HTTP',p:'It decrypts, parses each request, and balances requests individually, including the many streams inside one HTTP/2 connection.'},
+ {a:'l7',b:'api',m:'path /api/* → API pool',h:'Content-based routing',p:'It can route by host, path, header or method, add X-Forwarded-For so backends know the client, and apply WAF rules, authentication, rate limits, retries and compression. API gateways, Kubernetes ingress controllers and service meshes are all Layer 7 proxies.'},
+ {a:'l7',b:'web',m:'everything else → web pool',h:'One entry point, many services',p:'The price is more CPU and latency per request, and the proxy must understand the protocol. Large systems often put a Layer 4 balancer in front of a fleet of Layer 7 proxies.'}
+ ]},
+lbhealth:{
+ nodes:{a:{x:470,y:44,w:200,h:62,t:'Server A',s:'healthy'},users:{x:8,y:190,w:150,h:62,t:'Users',s:'steady traffic'},lb:{x:220,y:190,w:170,h:62,t:'Load balancer',s:'target group of 3'},b:{x:470,y:190,w:200,h:62,t:'Server B',s:'version 1.4'},deploy:{x:8,y:330,w:150,h:62,t:'Deployment',s:'replacing B'},c:{x:470,y:330,w:200,h:62,t:'Server C',s:'version 1.5, cold'}},
+ init:{c:'off'},
+ steps:[
+ {ph:'Health checks'},
+ {a:'users',b:'lb',m:'requests',h:'Traffic flows to every healthy target',p:'The load balancer only sends traffic to targets it currently believes are healthy.'},
+ {a:'lb',b:'a',m:'GET /healthz',also:[['lb','b','GET /healthz']],h:'Active health checks',p:'The balancer probes each target on an interval. Keep the endpoint cheap and honest: it should fail when this server cannot serve, but not when one shared dependency is slow, or a single database hiccup removes every server at once.'},
+ {a:'b',b:'lb',m:'503, 503',mark:{b:'bad'},h:'Out after N failures',p:'After a threshold of failed checks the target leaves rotation; after enough successes it returns. Low thresholds detect failures fast but flap; AWS target groups default to 2 failures out and 5 successes back in.'},
+ {a:'lb',b:'a',m:'B’s share moves to A',h:'Passive checks and outlier detection',p:'Proxies such as Envoy also watch real responses and temporarily eject a host that returns several 5xx errors in a row, catching failures the health endpoint misses.'},
+ {ph:'Deploying without dropping requests'},
+ {a:'deploy',b:'lb',m:'deregister B',h:'Connection draining',p:'Before stopping a server, deregister it. The balancer sends it nothing new but lets requests in flight finish within the deregistration delay (300 seconds by default on AWS; often lowered to 30). The app should also finish work on SIGTERM before exiting.'},
+ {a:'deploy',b:'c',m:'start version 1.5',mark:{c:'warn',b:'off'},h:'A new server starts cold',p:'Its caches are empty, connection pools are not yet open and the JIT has not warmed up, so its first requests are slow.'},
+ {a:'lb',b:'c',m:'slow start: 10% → 100%',mark:{c:''},h:'Slow start',p:'Instead of handing the new target its full share at once, the balancer ramps its traffic up over a configured period. ALB, Envoy and NGINX Plus support this.'}
+ ]},
+lbglobal:{
+ nodes:{dns:{x:220,y:44,w:170,h:62,t:'GeoDNS',s:'e.g. Route 53, latency'},eu:{x:470,y:44,w:200,h:62,t:'eu-west region',s:'nearest to Paris'},user:{x:8,y:190,w:150,h:62,t:'User in Paris',s:'shop.example'},us:{x:470,y:190,w:200,h:62,t:'us-east region',s:'next best'},anycast:{x:220,y:330,w:170,h:62,t:'Anycast address',s:'203.0.113.10'},pop:{x:470,y:330,w:200,h:62,t:'Nearest edge site',s:'chosen by BGP'}},
+ steps:[
+ {ph:'DNS-based global load balancing'},
+ {a:'user',b:'dns',m:'where is shop.example?',h:'DNS answers by location',p:'Global server load balancing at the DNS layer returns a different address depending on where the resolver is and which regions are healthy: by latency, geography or weights.'},
+ {a:'dns',b:'eu',m:'answer: eu-west, TTL 60',h:'The nearest healthy region',p:'The user connects to the region that answers fastest for them.'},
+ {a:'eu',b:'dns',m:'health check failing',mark:{eu:'bad'},h:'A region fails',p:'The DNS service stops handing out the failed region’s address.'},
+ {a:'dns',b:'us',m:'answer: us-east',h:'Failover, eventually',p:'Clients that cached the old answer keep trying it until the TTL expires, and some resolvers hold on longer, so DNS failover takes from seconds to minutes. Keep TTLs short, around 60 seconds, for records that must fail over.'},
+ {ph:'Anycast'},
+ {a:'user',b:'anycast',m:'connect 203.0.113.10',h:'One address announced from everywhere',p:'With anycast, the same IP address is announced over BGP from many sites, and internet routing delivers each user to the nearest one. CDNs, public DNS resolvers, Cloudflare and AWS Global Accelerator use it.'},
+ {a:'anycast',b:'pop',m:'routed to the nearest site',h:'Failover at the network layer',p:'If a site withdraws its route, traffic shifts to the next nearest within seconds, with no DNS caches in the way. Long-lived connections can break when routes change, which is why anycast suits short requests and edge proxies best.'}
+ ]},
+clayers:{
+ nodes:{browser:{x:8,y:44,w:150,h:62,t:'Browser cache',s:'private, per user'},cdn:{x:220,y:44,w:170,h:62,t:'CDN edge',s:'shared, near users'},app:{x:470,y:44,w:200,h:62,t:'App server',s:'in-process cache'},user:{x:8,y:190,w:150,h:62,t:'User',s:'GET /product/1042'},dist:{x:470,y:190,w:200,h:62,t:'Distributed cache',s:'Redis or Valkey'},db:{x:470,y:330,w:200,h:62,t:'Database',s:'buffer pool'}},
+ steps:[
+ {ph:'Every layer can answer'},
+ {a:'user',b:'browser',m:'have I got a fresh copy?',h:'The browser',p:'Cache-Control: max-age=60 lets the browser reuse a response without asking. An ETag lets it revalidate cheaply: the server replies 304 Not Modified with no body.'},
+ {a:'browser',b:'cdn',m:'GET /product/1042',h:'The CDN',p:'Shared by everyone near that edge. s-maxage, stale-while-revalidate and tagged purges control it. Never cache personalised responses here unless the cache key varies on the right header.'},
+ {a:'cdn',b:'app',m:'miss: to the origin',h:'In-process cache',p:'A small map inside the service (Caffeine in Java, MemoryCache in .NET) answers in nanoseconds. Each instance has its own copy, so keep TTLs short or broadcast invalidations.'},
+ {a:'app',b:'dist',m:'GET product:1042',h:'Distributed cache',p:'Shared by all instances, sub-millisecond over the network, and it survives deploys. The rest of this page is mostly about this layer.'},
+ {a:'dist',b:'db',m:'miss: SELECT …',h:'The database',p:'Even the database caches, keeping hot pages in its buffer pool. A request that misses every layer is the expensive one.'},
+ {ph:'Is it worth it?'},
+ {a:'dist',b:'app',m:'hit ratio 96%',h:'Measure the hit ratio',p:'A cache layer earns its place only if its hit ratio pays for the staleness and complexity it adds. Track hits, misses, evictions and memory per layer.'}
+ ]},
+cread:{
+ nodes:{lib:{x:470,y:44,w:200,h:62,t:'Read-through loader',s:'inside the cache library'},app:{x:8,y:190,w:150,h:62,t:'Application',s:'needs user 42'},cache:{x:220,y:190,w:170,h:62,t:'Cache',s:'user:42'},refresh:{x:220,y:330,w:170,h:62,t:'Refresh-ahead',s:'background reloads'},db:{x:470,y:330,w:200,h:62,t:'Database',s:'source of truth'}},
+ steps:[
+ {ph:'Cache-aside (lazy loading)'},
+ {a:'app',b:'cache',m:'GET user:42',h:'The application checks the cache',p:'In cache-aside the application owns the logic: check the cache, and on a miss load from the database and fill the cache. It is the most common pattern.'},
+ {a:'cache',b:'app',m:'miss',h:'A miss',p:'Only data that is actually requested ends up cached.'},
+ {a:'app',b:'db',m:'SELECT … WHERE id = 42',h:'Load from the database',p:'If the cache is down, the application still works, just more slowly.'},
+ {a:'app',b:'cache',m:'SET user:42 EX 600',h:'Fill it on the way back',p:'Always with a TTL, so nothing stays stale for ever.'},
+ {ph:'Read-through'},
+ {a:'app',b:'cache',m:'cache.get(42)',h:'The cache loads itself',p:'With read-through, the application only talks to the cache. On a miss, a loader configured in the cache library fetches the value. The code is cleaner, and concurrent misses for one key are merged into one load.'},
+ {a:'cache',b:'lib',m:'miss → loader',h:'The loader runs',p:'Caffeine’s LoadingCache, Spring’s @Cacheable and many cache providers work this way.'},
+ {a:'lib',b:'db',m:'SELECT …',h:'Loaded once, shared by all waiters',p:'The value is stored and returned to every caller that was waiting for it.'},
+ {ph:'Refresh-ahead'},
+ {a:'refresh',b:'db',m:'reload at 80% of TTL',h:'Refresh before expiry',p:'Popular keys are reloaded in the background before they expire, so readers never hit a miss. Wasteful for keys nobody reads again, so it suits a known hot set.'}
+ ]},
+cwrite:{
+ nodes:{buf:{x:470,y:44,w:200,h:62,t:'Write buffer',s:'dirty keys, flushed later'},app:{x:8,y:190,w:150,h:62,t:'Application',s:'saves data'},cache:{x:220,y:190,w:170,h:62,t:'Cache',s:'between app and DB'},db:{x:470,y:330,w:200,h:62,t:'Database',s:'source of truth'}},
+ steps:[
+ {ph:'Write-through'},
+ {a:'app',b:'cache',m:'save order 9',h:'Write to the cache…',p:'With write-through, every write goes to the cache first.'},
+ {a:'cache',b:'db',m:'INSERT, synchronously',h:'…which writes to the database before replying',p:'Cache and database stay in step, and a read right after a write is a hit. The costs: every write pays both latencies, and data nobody reads still fills the cache.'},
+ {ph:'Write-behind (write-back)'},
+ {a:'app',b:'cache',m:'views:1042 + 1',h:'Acknowledge immediately',p:'With write-behind, the cache acknowledges at once and remembers the key as dirty.'},
+ {a:'cache',b:'buf',m:'dirty: views:1042',h:'Collect and coalesce',p:'A thousand increments to one counter become one database update.'},
+ {a:'buf',b:'db',m:'batch UPDATE every 5 s',mark:{buf:'warn'},h:'Fast, but risky',p:'Writes are very fast and the database load drops sharply. If the cache node dies before flushing, those writes are gone, so write-behind suits counters, metrics and activity data, not payments or orders.'},
+ {ph:'Write-around'},
+ {a:'app',b:'db',m:'INSERT audit row',mark:{buf:''},h:'Skip the cache',p:'With write-around, writes go straight to the database and the cache fills only on reads. Good for data written once and seldom read back, such as logs and audit trails.'},
+ {a:'app',b:'cache',m:'DEL order:9',h:'Invalidate on write',p:'The usual production combination is cache-aside reads plus write-around writes plus deleting the affected key after the database commit. Deleting is safer than updating the cached value: two concurrent updates can land in the wrong order, but a delete simply forces a fresh load.'}
+ ]},
+cinval:{
+ nodes:{w:{x:8,y:44,w:150,h:62,t:'Writer',s:'updates the price'},db:{x:220,y:44,w:170,h:62,t:'Database',s:'products table'},cdc:{x:470,y:44,w:200,h:62,t:'Change stream',s:'Debezium, binlog, WAL'},inv:{x:470,y:190,w:200,h:62,t:'Invalidator',s:'deletes affected keys'},r:{x:8,y:330,w:150,h:62,t:'Reader',s:'a slow request'},cache:{x:470,y:330,w:200,h:62,t:'Cache',s:'product:1042'}},
+ steps:[
+ {ph:'The classic race'},
+ {a:'r',b:'cache',m:'GET product:1042',h:'A reader misses',p:'The key has just expired.'},
+ {a:'r',b:'db',m:'SELECT price → $20',h:'It reads the old price',p:'Then the reader is delayed: a GC pause, a slow network, a busy thread.'},
+ {a:'w',b:'db',m:'UPDATE price = $25',h:'Meanwhile a writer updates the price',p:'The database now says $25.'},
+ {a:'w',b:'cache',m:'DEL product:1042',h:'…and invalidates the key',p:'Exactly what cache-aside says to do.'},
+ {a:'r',b:'cache',m:'SET product:1042 = $20',mark:{cache:'bad'},h:'The stale value lands last',p:'The slow reader now writes the old price into the cache, where it stays until the TTL expires. Deleting instead of updating makes this rare, not impossible.'},
+ {ph:'Defences'},
+ {a:'w',b:'cache',m:'delete again after 1 s',h:'TTLs, delayed deletes and versions',p:'Always set a TTL so any stale entry eventually dies. Some teams delete a second time shortly after the write. Storing the row version with the value and refusing to overwrite a newer version (compare-and-set, or memcached-style leases) closes the race properly.'},
+ {a:'db',b:'cdc',m:'price changed for 1042',h:'Invalidate from the change log',p:'Instead of every code path remembering to invalidate, a change-data-capture pipeline reads the database log and invalidates affected keys. It even covers fixes made by hand in SQL.'},
+ {a:'cdc',b:'inv',m:'product 1042 updated',h:'Map rows to keys',p:'One row can feed several cached views (product page, category list, search results), so the invalidator knows which keys each table affects.'},
+ {a:'inv',b:'cache',m:'DEL product:1042',mark:{cache:''},h:'Consistent, eventually',p:'The cache converges within moments of every committed change. Remember Phil Karlton’s line: there are only two hard things in computer science, cache invalidation and naming things.'}
+ ]},
+cstampede:{
+ nodes:{local:{x:8,y:44,w:150,h:62,t:'Local L1 cache',s:'in each instance'},cache:{x:220,y:44,w:170,h:62,t:'Cache',s:'home:feed'},early:{x:470,y:44,w:200,h:62,t:'Early refresh',s:'probabilistic'},users:{x:8,y:190,w:150,h:62,t:'App instances',s:'10,000 req/s, one key'},lock:{x:470,y:190,w:200,h:62,t:'Single flight',s:'one rebuild per key'},db:{x:220,y:330,w:170,h:62,t:'Database',s:'one expensive query'}},
+ steps:[
+ {ph:'The stampede'},
+ {a:'users',b:'cache',m:'GET home:feed',mark:{cache:'warn'},h:'A hot key expires',p:'Thousands of requests per second read the same key. The moment it expires, they all miss together.'},
+ {a:'users',b:'db',m:'500 identical queries',mark:{db:'bad'},h:'Everyone goes to the database',p:'Each miss runs the same expensive query. The database slows, requests time out and retry, and the cache never gets refilled: a cache stampede, also called a thundering herd or dog-piling.'},
+ {ph:'Defences'},
+ {a:'users',b:'lock',m:'SET lock:home:feed NX PX 5000',mark:{db:''},h:'Let one request rebuild',p:'Request coalescing, or single flight: the first miss takes a short lock and rebuilds the value; the others wait briefly or are served the old value. A loading cache does this automatically within one process.'},
+ {a:'lock',b:'db',m:'one query',h:'One query instead of 500',p:'The database sees a single rebuild per key.'},
+ {a:'lock',b:'cache',m:'SET home:feed EX 300 ± 30',mark:{cache:''},h:'Jitter the TTLs',p:'Randomising expiry times stops keys written together from expiring together.'},
+ {a:'early',b:'cache',m:'refresh before expiry',h:'Probabilistic early expiration',p:'Each reader refreshes the value early with a probability that rises as expiry approaches, so usually one reader refreshes before anyone sees a miss (the XFetch method). Serving stale-while-revalidate is the HTTP version of the same idea.'},
+ {ph:'Hot keys'},
+ {a:'cache',b:'local',m:'copy for 1 s per instance',h:'A tiny local cache',p:'One key at very high rates can saturate a single cache node. A short-lived in-process copy, or several replicas of the key under different names (home:feed#1 … #8), spreads the load.'}
  ]}
 };

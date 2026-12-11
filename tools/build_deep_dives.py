@@ -28,6 +28,7 @@ from specs_devops import SPECS4 as DEVOPS_SPECS  # noqa: E402
 from specs_ai import SPECS5 as AI_SPECS  # noqa: E402
 from specs_db import SPECS6 as DB_SPECS  # noqa: E402
 from specs_messaging import SPECS7 as MSG_SPECS  # noqa: E402
+from specs_distributed import SPECS8 as DIST_SPECS  # noqa: E402
 
 FONT = ('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">')
@@ -121,6 +122,11 @@ def main():
     for s in MSG_SPECS:
         html = page(s, f"messaging.html#{s['anchor']}", f"Messaging platforms: {s['chname']}",
                     'Behaviour described for Apache Kafka 4.4; checked in December 2026. Sample names and values are marked.')
+        (ROOT / s['file']).write_text(html, encoding='utf-8')
+        print('wrote', s['file'])
+    for s in DIST_SPECS:
+        html = page(s, f"distributed.html#{s['anchor']}", f"Distributed systems: {s['chname']}",
+                    'Product defaults checked in December 2026; sample names and values are marked.')
         (ROOT / s['file']).write_text(html, encoding='utf-8')
         print('wrote', s['file'])
 

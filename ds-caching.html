@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caching Strategies</title>
+<meta name="claude:search" content="Deep dive: caching strategies. An animated explainer page with 5 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="distributed.html#dsscale">← Distributed systems: Scaling a service</a>
+<h1>Deep dive: caching strategies</h1>
+<p>Where caches live, the read and write strategies (cache-aside, read-through, refresh-ahead, write-through, write-behind, write-around), how stale data creeps in and how to invalidate it, and how to stop a hot key from taking down the database. Redis itself is covered in the NoSQL deep dive.</p>
+<nav class="pills" aria-label="On this page"><a href="#clayers">The layers of caching</a><a href="#cread">Read strategies</a><a href="#cwrite">Write strategies</a><a href="#cinval">Invalidation and the stale-data race</a><a href="#cstampede">Stampedes and hot keys</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="clayers"><div class="wrap">
+<h2>The layers of caching</h2>
+<p class="lede">A request can be answered by the browser, a CDN, the app’s own memory, a distributed cache or the database’s buffer pool. Each layer trades freshness for speed.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="clayers"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A user request checks the browser cache, then the CDN, the in-process cache, the distributed cache and finally the database, and the hit ratio of each layer is measured."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="cread"><div class="wrap">
+<h2>Read strategies</h2>
+<p class="lede">Who loads the cache, and when: the application on a miss, the cache itself, or a background refresher before anything expires.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="cread"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Cache-aside: the application misses, reads the database and fills the cache with a TTL; read-through: the cache’s loader fetches on a miss; refresh-ahead: popular keys are reloaded before they expire."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="cwrite"><div class="wrap">
+<h2>Write strategies</h2>
+<p class="lede">What happens to the cache when data changes: write to both, write later, or skip the cache and invalidate.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="cwrite"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Write-through writes to the cache and synchronously to the database; write-behind acknowledges at once and flushes batched updates later; write-around writes to the database and deletes the cached key."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="cinval"><div class="wrap">
+<h2>Invalidation and the stale-data race</h2>
+<p class="lede">Why deleting a key after a write can still leave stale data, and the defences: TTLs, versions and invalidation from the database change log.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="cinval"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A slow reader reads an old price, a writer updates the database and deletes the key, and the reader writes the stale price into the cache; a change-data-capture stream later invalidates the key reliably."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="cstampede"><div class="wrap">
+<h2>Stampedes and hot keys</h2>
+<p class="lede">The moment a popular key expires, every request can hit the database at once. Four ways to prevent it.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="cstampede"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Thousands of requests miss on an expired hot key and overload the database; a single-flight lock lets one request rebuild, TTLs get jitter, readers refresh early, and a local cache absorbs a hot key."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Strategies compared</h3><div class="tbl"><table><thead><tr><th>Strategy</th><th>How it works</th><th>Strengths</th><th>Weaknesses</th><th>Good for</th></tr></thead><tbody><tr><td>Cache-aside</td><td>App reads cache, loads DB on miss, fills cache</td><td>Simple, resilient to cache outages, caches only what is used</td><td>First read is slow; app code owns the logic</td><td>The default for most reads</td></tr><tr><td>Read-through</td><td>Cache library loads on miss</td><td>Clean code, coalesces concurrent misses</td><td>Needs a cache that supports loaders</td><td>In-process caches, frameworks</td></tr><tr><td>Refresh-ahead</td><td>Reload before expiry</td><td>No misses on hot keys</td><td>Wasted reloads on cold keys</td><td>A known hot set</td></tr><tr><td>Write-through</td><td>Write cache and DB synchronously</td><td>Cache always fresh after writes</td><td>Slower writes; caches unread data</td><td>Read-after-write heavy data</td></tr><tr><td>Write-behind</td><td>Write cache now, DB later in batches</td><td>Very fast writes, far fewer DB writes</td><td>Data loss if the cache fails before flushing</td><td>Counters, metrics, activity</td></tr><tr><td>Write-around</td><td>Write DB only; invalidate cache</td><td>No cache pollution</td><td>Next read misses</td><td>Write-heavy, rarely re-read data</td></tr></tbody></table></div></div><div><h3>Eviction policies</h3><div class="tbl"><table><thead><tr><th>Policy</th><th>Evicts</th><th>Notes</th></tr></thead><tbody><tr><td>LRU</td><td>Least recently used</td><td>Good general default</td></tr><tr><td>LFU</td><td>Least frequently used</td><td>Better when popularity is stable; resists one-off scans</td></tr><tr><td>W-TinyLFU</td><td>Admission by frequency + LRU window</td><td>Caffeine’s policy; near-optimal hit ratios</td></tr><tr><td>TTL-based</td><td>Soonest to expire</td><td><code>volatile-ttl</code> in Redis</td></tr><tr><td>FIFO / random</td><td>Oldest / any</td><td>Cheap; fine when keys are equally useful</td></tr><tr><td>No eviction</td><td>Nothing: writes fail when full</td><td>Redis default; right for data you cannot lose</td></tr></tbody></table></div></div><div><h3>HTTP caching headers (RFC 9111)</h3><div class="tbl"><table><thead><tr><th>Header</th><th>Meaning</th></tr></thead><tbody><tr><td><code>Cache-Control: max-age=60</code></td><td>Fresh for 60 s in any cache</td></tr><tr><td><code>s-maxage=300</code></td><td>Fresh for 300 s in shared caches (CDN) only</td></tr><tr><td><code>private</code></td><td>Browser only; never in a shared cache</td></tr><tr><td><code>no-store</code></td><td>Do not cache at all (sensitive data)</td></tr><tr><td><code>no-cache</code></td><td>May store, but must revalidate before each use</td></tr><tr><td><code>stale-while-revalidate=30</code></td><td>Serve stale for 30 s while refreshing in the background (RFC 5861)</td></tr><tr><td><code>ETag</code> / <code>If-None-Match</code></td><td>Revalidate; 304 Not Modified if unchanged</td></tr><tr><td><code>Vary: Accept-Encoding</code></td><td>Separate cache entries per header value</td></tr></tbody></table></div></div><div class="wide"><h3>Cache-aside with a local and a shared tier (Java)</h3><div class="codebox"><pre><code>// L1: Caffeine in-process, L2: Redis, source: database
+LoadingCache&lt;Long, Product&gt; l1 = Caffeine.newBuilder()
+    .maximumSize(10_000)
+    .expireAfterWrite(Duration.ofSeconds(30))      // short: each instance has its own copy
+    .build(this::loadFromRedisOrDb);              // coalesces concurrent misses
+
+Product loadFromRedisOrDb(long id) {
+  String key = &quot;product:&quot; + id;
+  String json = redis.get(key);
+  if (json != null) return mapper.readValue(json, Product.class);
+  Product p = repo.findById(id).orElseThrow();
+  int ttl = 600 + ThreadLocalRandom.current().nextInt(60);   // jitter
+  redis.setex(key, ttl, mapper.writeValueAsString(p));
+  return p;
+}
+
+@Transactional
+void updatePrice(long id, BigDecimal price) {
+  repo.updatePrice(id, price);
+  afterCommit(() -&gt; { redis.del(&quot;product:&quot; + id); l1.invalidate(id); });  // delete, don’t update
+}</code></pre></div></div><div><h3>What not to cache, and other rules</h3><ul><li>Do not cache what must be exactly right at read time (balances, stock at checkout) unless you can tolerate the staleness window.</li><li>Never put personalised or authorised responses in a shared cache without a cache key that includes the user or role.</li><li>Every entry gets a TTL; add jitter.</li><li>Invalidate after the database commit, not before, and delete rather than update.</li><li>Size the cache for the working set, and alert on hit ratio, evictions and memory.</li><li>Plan for the cache being empty: after a restart or failover the database must survive the cold start (warm it, or limit concurrency).</li><li>Cache negative results (“not found”) briefly, or a flood of requests for missing IDs bypasses the cache.</li></ul></div><div><h3>Choosing a strategy</h3><div class="tbl"><table><thead><tr><th>Situation</th><th>Start with</th></tr></thead><tbody><tr><td>Read-heavy, tolerates seconds of staleness</td><td>Cache-aside + TTL + delete on write</td></tr><tr><td>Very hot keys</td><td>Single flight + jitter + small local cache</td></tr><tr><td>Must be fresh right after a write</td><td>Write-through, or read from the database for that user</td></tr><tr><td>Huge write rate on counters</td><td>Write-behind with periodic flush</td></tr><tr><td>Many writers and code paths</td><td>Invalidate from CDC (Debezium)</td></tr><tr><td>Static assets and public pages</td><td>CDN with long max-age and versioned file names</td></tr></tbody></table></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://aws.amazon.com/caching/best-practices/">AWS: Caching best practices</a></li><li><a href="https://aws.amazon.com/builders-library/caching-challenges-and-strategies/">AWS Builders’ Library: Caching challenges and strategies</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111: HTTP Caching</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc5861">RFC 5861: stale-while-revalidate and stale-if-error</a></li><li><a href="https://redis.io/docs/latest/develop/reference/eviction/">Redis: Key eviction</a></li><li><a href="https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala">Nishtala et al.: Scaling Memcache at Facebook (leases)</a></li><li><a href="https://www.vldb.org/pvldb/vol8/p886-vattani.pdf">Vattani, Chierichetti, Lowenstein: Optimal probabilistic cache stampede prevention (XFetch)</a></li><li><a href="https://github.com/ben-manes/caffeine/wiki/Efficiency">Caffeine: design and efficiency (W-TinyLFU)</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Product defaults checked in December 2026; sample names and values are marked. <a href="distributed.html#dsscale">Distributed systems: Scaling a service</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

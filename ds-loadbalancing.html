@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load Balancing</title>
+<meta name="claude:search" content="Deep dive: load balancing. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="distributed.html#dsscale">← Distributed systems: Scaling a service</a>
+<h1>Deep dive: load balancing</h1>
+<p>How a load balancer chooses a server (round robin and its alternatives), the difference between Layer 4 and Layer 7 balancing, how health checks, draining and slow start keep deployments invisible to users, and how traffic is spread across regions with DNS and anycast.</p>
+<nav class="pills" aria-label="On this page"><a href="#lbalgo">Choosing a server: round robin and beyond</a><a href="#lbl4l7">Layer 4 vs Layer 7</a><a href="#lbhealth">Health checks, draining and slow start</a><a href="#lbglobal">Global load balancing: DNS and anycast</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="lbalgo"><div class="wrap">
+<h2>Choosing a server: round robin and beyond</h2>
+<p class="lede">Round robin is the default for good reason, but real request costs vary. Here is when to use weights, least connections, power of two choices and hashing.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="lbalgo"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A load balancer sends requests round robin to four servers, gives a bigger server double weight, sends the next request to the least busy server, samples two servers, hashes a user to one server, and loses that user’s session when the server dies."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="lbl4l7"><div class="wrap">
+<h2>Layer 4 vs Layer 7</h2>
+<p class="lede">Balancing connections or balancing requests: the choice decides what the balancer can see, route and protect.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="lbl4l7"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A Layer 4 balancer forwards a whole TCP connection to one backend; a Layer 7 balancer terminates TLS, reads each HTTP request and routes /api to the API pool and everything else to the web pool."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="lbhealth"><div class="wrap">
+<h2>Health checks, draining and slow start</h2>
+<p class="lede">The difference between a deployment users never notice and one that drops requests.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="lbhealth"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A load balancer health-checks servers, removes a failing one, ejects outliers, drains a server before a deployment replaces it, and ramps traffic slowly to a new cold server."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="lbglobal"><div class="wrap">
+<h2>Global load balancing: DNS and anycast</h2>
+<p class="lede">Sending each user to the nearest healthy region, and moving them when a region fails.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="lbglobal"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="GeoDNS returns the nearest region to a user in Paris, stops returning it when it fails and returns another region; anycast routes one IP address to the nearest edge site through BGP."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Algorithms and where to find them</h3><div class="tbl"><table><thead><tr><th>Algorithm</th><th>Best for</th><th>NGINX</th><th>HAProxy</th><th>Envoy</th><th>AWS ALB</th></tr></thead><tbody><tr><td>Round robin</td><td>Identical servers, similar requests</td><td>default</td><td><code>roundrobin</code></td><td><code>ROUND_ROBIN</code></td><td>default</td></tr><tr><td>Weighted</td><td>Mixed server sizes, canaries</td><td><code>weight=</code></td><td><code>weight</code></td><td>endpoint weights</td><td>weighted target groups</td></tr><tr><td>Least connections / requests</td><td>Variable request cost, long requests</td><td><code>least_conn</code></td><td><code>leastconn</code></td><td><code>LEAST_REQUEST</code> (two choices)</td><td>least outstanding requests</td></tr><tr><td>Random with two choices</td><td>Many balancers, large pools</td><td><code>random two least_conn</code></td><td><code>random(2)</code></td><td><code>LEAST_REQUEST</code></td><td>weighted random</td></tr><tr><td>Hash / consistent hash</td><td>Cache locality, session affinity</td><td><code>hash $key consistent</code></td><td><code>hash-type consistent</code></td><td><code>RING_HASH</code>, <code>MAGLEV</code></td><td>sticky sessions (cookie)</td></tr></tbody></table></div></div><div><h3>Layer 4 vs Layer 7</h3><div class="tbl"><table><thead><tr><th></th><th>Layer 4</th><th>Layer 7</th></tr></thead><tbody><tr><td>Unit balanced</td><td>Connection or flow</td><td>Request</td></tr><tr><td>Sees</td><td>IP addresses and ports</td><td>Full HTTP: path, headers, cookies</td></tr><tr><td>TLS</td><td>Usually passed through</td><td>Terminated (and optionally re-encrypted)</td></tr><tr><td>Routing</td><td>By port</td><td>By host, path, header, method</td></tr><tr><td>Extras</td><td>Static IPs, client IP preserved, very high throughput</td><td>WAF, auth, retries, rate limits, compression</td></tr><tr><td>Examples</td><td>AWS NLB, Azure Load Balancer, IPVS, HAProxy TCP mode</td><td>AWS ALB, NGINX, Envoy, Traefik, API gateways</td></tr></tbody></table></div></div><div><h3>An NGINX upstream with health and draining basics</h3><div class="codebox"><pre><code>upstream orders {
+    least_conn;                            # or omit for round robin
+    server 10.0.1.10:8080 weight=2;        # bigger instance
+    server 10.0.1.11:8080 max_fails=3 fail_timeout=30s;
+    server 10.0.1.12:8080 max_fails=3 fail_timeout=30s;
+    server 10.0.1.13:8080 backup;          # only if all others fail
+    keepalive 64;                          # reuse upstream connections
+}
+server {
+    listen 443 ssl;
+    location /api/ {
+        proxy_pass http://orders;
+        proxy_next_upstream error timeout http_502 http_503;
+        proxy_next_upstream_tries 2;       # bounded retry on another server
+        proxy_connect_timeout 1s;
+        proxy_read_timeout 5s;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}</code></pre></div></div><div><h3>AWS target group health check defaults</h3><div class="tbl"><table><thead><tr><th>Setting</th><th>Default</th><th>Typical change</th></tr></thead><tbody><tr><td>Interval</td><td>30 s</td><td>10 s for faster detection</td></tr><tr><td>Timeout</td><td>5 s</td><td>Keep below the interval</td></tr><tr><td>Unhealthy threshold</td><td>2</td><td>Keep</td></tr><tr><td>Healthy threshold</td><td>5</td><td>2–3 for faster recovery</td></tr><tr><td>Deregistration delay</td><td>300 s</td><td>30–60 s for short requests</td></tr><tr><td>Slow start</td><td>Off</td><td>30–120 s for JVM and cache-heavy apps</td></tr></tbody></table></div></div><div><h3>Checklist</h3><ul><li>Keep servers stateless; put sessions in a signed token or a shared store, not in sticky memory.</li><li>Use least-requests (or power of two choices) when request times vary a lot.</li><li>Make health checks cheap and local; do not fail them because a shared dependency is slow.</li><li>Handle SIGTERM: stop accepting new work, finish in-flight requests, then exit.</li><li>Set connect and read timeouts on the balancer, and limit retries to idempotent requests.</li><li>Long-lived HTTP/2, gRPC and WebSocket connections need Layer 7 balancing or client-side balancing, or load ends up uneven.</li><li>Blue-green and canary releases are built on the same weights and target groups: see the <a href="devops-deploy.html">DevOps deployments deep dive</a>.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://docs.nginx.com/nginx/admin-guide/load-balancer/http-load-balancer/">NGINX: HTTP load balancing</a></li><li><a href="https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/overview">Envoy: Load balancing overview</a></li><li><a href="https://docs.haproxy.org/">HAProxy configuration manual: balance</a></li><li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html">AWS: Application Load Balancer target groups</a></li><li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html">AWS: Network Load Balancer</a></li><li><a href="https://www.eecs.harvard.edu/~michaelm/postscripts/mythesis.pdf">Mitzenmacher: The power of two choices in randomized load balancing</a></li><li><a href="https://research.google/pubs/maglev-a-fast-and-reliable-software-network-load-balancer/">Google: Maglev, a fast and reliable software network load balancer</a></li><li><a href="https://www.cloudflare.com/learning/cdn/glossary/anycast-network/">Cloudflare: What is anycast?</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Product defaults checked in December 2026; sample names and values are marked. <a href="distributed.html#dsscale">Distributed systems: Scaling a service</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>
