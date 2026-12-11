@@ -1622,5 +1622,236 @@ saml:{
  {a:'sp',b:'br',m:'Set-Cookie + 302',h:'Signed in',p:'The browser gets the app’s own session cookie and lands on /dashboard.'},
  {ph:'Afterwards'},
  {a:'br',b:'sp',m:'GET /reports + cookie',h:'SAML is done',p:'Later requests use the app’s session cookie. SAML runs again only when that session expires.'}
+ ]},
+msgwhy:{
+ zones:[{x:205,y:12,w:180,h:416,t:'Broker'},{x:455,y:12,w:257,h:416,t:'Subscribers'}],
+ nodes:{client:{x:8,y:44,w:150,h:62,t:'Checkout',s:'POST /orders'},order:{x:8,y:190,w:150,h:62,t:'Order service',s:'publishes events'},broker:{x:220,y:190,w:150,h:62,t:'Message broker',s:'stores and routes'},pay:{x:470,y:44,w:200,h:56,t:'Payments',s:'charges the card'},mail:{x:470,y:130,w:200,h:56,t:'Email',s:'sends the receipt'},stock:{x:470,y:216,w:200,h:56,t:'Inventory',s:'reserves items'},ana:{x:470,y:302,w:200,h:56,t:'Analytics',s:'added months later'}},
+ init:{ana:'off'},
+ steps:[
+ {ph:'Why not just call everyone?'},
+ {a:'client',b:'order',m:'POST /orders',h:'A request arrives',p:'Without a broker the order service would call payments, email and inventory one after another and wait for each. One slow or failed service fails the whole checkout, and every new consumer means changing and redeploying the order service.'},
+ {a:'order',b:'broker',m:'OrderPlaced {id: 1042}',h:'Publish once, return at once',p:'The order service writes one event to the broker and replies 202 Accepted. It no longer knows who is listening. The consumers do not even need to be running right now: that is temporal decoupling.'},
+ {ph:'Fan-out'},
+ {a:'broker',b:'pay',m:'OrderPlaced',also:[['broker','mail','OrderPlaced'],['broker','stock','OrderPlaced']],h:'Every subscriber gets a copy',p:'Publish-subscribe: each interested service receives the event and works at its own pace. The other basic shape is point-to-point, where each message goes to exactly one of several competing workers.'},
+ {a:'broker',b:'mail',m:'held until it is back',mark:{mail:'bad'},h:'A consumer goes down',p:'The email service crashes. Its messages wait in the broker instead of being lost, and checkout carries on. A broker absorbs traffic bursts the same way, so slow consumers are not overwhelmed (load levelling).'},
+ {a:'broker',b:'mail',m:'catch up: 312 waiting',mark:{mail:''},h:'Recovery is automatic',p:'When the service comes back it works through the backlog. Nobody had to retry anything by hand.'},
+ {a:'broker',b:'ana',m:'replay from the start',mark:{ana:''},h:'New consumers, no producer changes',p:'Analytics subscribes later without touching the order service. With a log-based platform such as Kafka it can even read every past event from the beginning.'},
+ {ph:'The price'},
+ {a:'pay',b:'broker',m:'PaymentFailed',h:'Answers become events too',p:'Checkout can no longer return the payment result in the same response. Results arrive as more events, and the system becomes eventually consistent. You trade some simplicity for resilience, scale and independent teams.'}
+ ]},
+rabbit:{
+ zones:[{x:190,y:12,w:355,h:416,t:'RabbitMQ broker'}],
+ nodes:{pub:{x:8,y:190,w:150,h:62,t:'Producer',s:'key: order.created.eu'},ex:{x:205,y:190,w:140,h:62,t:'Exchange',s:'type: topic'},qb:{x:375,y:60,w:155,h:58,t:'billing queue',s:'binds order.*.*'},qe:{x:375,y:190,w:155,h:58,t:'eu-audit queue',s:'binds *.*.eu'},dlq:{x:375,y:330,w:155,h:58,t:'Dead-letter queue',s:'via a DLX'},cb1:{x:565,y:40,w:147,h:52,t:'Billing worker 1',s:'prefetch 10'},cb2:{x:565,y:108,w:147,h:52,t:'Billing worker 2',s:'competing consumer'},ca:{x:565,y:190,w:147,h:58,t:'Audit service',s:'one consumer'},ops:{x:565,y:330,w:147,h:58,t:'Operator',s:'inspect, fix, replay'}},
+ steps:[
+ {ph:'Publish and route'},
+ {a:'pub',b:'ex',m:'publish + confirm',h:'Producers publish to an exchange',p:'Not to a queue. The message carries a routing key. With publisher confirms on, the broker acknowledges once the message is safely stored; for a quorum queue that means on a majority of nodes.'},
+ {a:'ex',b:'qb',m:'order.created.eu',also:[['ex','qe','order.created.eu']],h:'Bindings decide where copies go',p:'A topic exchange matches the key against each binding pattern: * matches one word, # matches zero or more. Both bindings match, so each queue gets its own copy. Direct, fanout and headers exchanges use simpler rules.'},
+ {a:'qe',b:'ca',m:'deliver',h:'Gone once acknowledged',p:'Unlike a Kafka log, a queue deletes a message once its consumer acknowledges it. RabbitMQ streams add a replayable, Kafka-like log for the cases that need one.'},
+ {ph:'Competing consumers'},
+ {a:'qb',b:'cb1',m:'message 1',also:[['qb','cb2','message 2']],h:'One queue, several workers',p:'Each message in a queue goes to one consumer, so adding workers adds throughput. Prefetch caps how many unacknowledged messages each worker holds at once.'},
+ {a:'cb1',b:'qb',m:'ack',h:'Acknowledge after the work is done',p:'The message is removed only when acked. If the worker dies first, the broker redelivers it to another worker, so processing must tolerate duplicates.'},
+ {a:'cb2',b:'qb',m:'nack, requeue=false',mark:{cb2:'bad'},h:'A message that always fails',p:'A poison message would otherwise loop for ever. Quorum queues count deliveries and enforce a delivery limit (20 by default since RabbitMQ 4.0).'},
+ {a:'qb',b:'dlq',m:'dead-lettered',mark:{dlq:'warn',cb2:''},h:'Dead-letter exchange',p:'Rejected messages, expired ones (TTL) and those over the delivery limit are re-published to a dead-letter exchange and land in a queue of their own.'},
+ {a:'dlq',b:'ops',m:'inspect, then shovel back',h:'Repair and replay',p:'People alert on the dead-letter queue’s depth, fix the cause, and move the messages back with a shovel or a small script.'}
+ ]},
+kafka:{
+ zones:[{x:205,y:12,w:200,h:416,t:'Kafka cluster'},{x:455,y:12,w:257,h:416,t:'Consumer groups'}],
+ nodes:{prod:{x:8,y:120,w:150,h:62,t:'Producer',s:'key = customer-42'},ctrl:{x:8,y:296,w:150,h:62,t:'KRaft controllers',s:'cluster metadata'},p0:{x:220,y:44,w:170,h:62,t:'orders-0 leader',s:'broker 1 · offsets 0…812'},p0f:{x:220,y:170,w:170,h:62,t:'orders-0 follower',s:'broker 2 · in sync'},p1:{x:220,y:296,w:170,h:62,t:'orders-1 leader',s:'broker 3 · offsets 0…790'},c1:{x:470,y:44,w:200,h:56,t:'fulfillment: consumer A',s:'owns orders-0'},c2:{x:470,y:130,w:200,h:56,t:'fulfillment: consumer B',s:'owns orders-1'},g2:{x:470,y:240,w:200,h:56,t:'analytics group',s:'its own positions'},off:{x:470,y:340,w:200,h:56,t:'__consumer_offsets',s:'committed positions'}},
+ steps:[
+ {ph:'Writing'},
+ {a:'prod',b:'p0',m:'hash(customer-42) → 0',h:'The key picks the partition',p:'A topic is split into partitions, and each partition is an append-only log. The default partitioner hashes the key, so every event for customer-42 lands in the same partition, in order. Kafka orders records only within a partition.'},
+ {a:'p0',b:'p0f',m:'replicate offset 813',h:'Copied before it counts',p:'Each partition has one leader and followers on other brokers; replication factor 3 is typical. Followers fetch from the leader. With acks=all, the default, the producer is acknowledged once every in-sync replica has the record.'},
+ {a:'p0',b:'prod',m:'ack: offset 813',h:'Records get offsets and stay',p:'Each record gets the next sequential offset in its partition. Reading does not delete anything: records stay until retention removes old segments by age or size, or compaction keeps only the newest value per key.'},
+ {ph:'Reading'},
+ {a:'p0',b:'c1',m:'fetch from 813',also:[['p1','c2','fetch from 790']],h:'A consumer group splits the partitions',p:'Within a group, each partition is read by exactly one consumer, so a group can keep at most as many consumers busy as there are partitions. Consumers pull at their own pace.'},
+ {a:'c1',b:'off',m:'commit 814',h:'Consumers remember their position',p:'The consumer commits the next offset to read to the internal __consumer_offsets topic. After a crash or rebalance, the partition’s next owner resumes from there.'},
+ {a:'p0',b:'g2',m:'fetch from 0',h:'Another group reads the same data',p:'The analytics group has its own offsets and can start from the very beginning. Many independent readers and replay are what set a log apart from a queue.'},
+ {ph:'Failure'},
+ {a:'ctrl',b:'p0f',m:'you lead orders-0 now',mark:{p0:'bad',p0f:'lead'},h:'A broker dies',p:'Since Kafka 4.0 there is no ZooKeeper: a Raft quorum of KRaft controllers holds the cluster metadata. When broker 1 fails, the controller promotes an in-sync follower, and clients follow the new leader within seconds.'}
+ ]},
+msgsem:{
+ nodes:{prod:{x:8,y:44,w:150,h:62,t:'Producer',s:'retries on timeout'},broker:{x:220,y:44,w:170,h:62,t:'Broker',s:'topic or queue'},cons:{x:470,y:44,w:200,h:62,t:'Consumer',s:'process, then commit'},outbox:{x:8,y:190,w:150,h:62,t:'Outbox table',s:'same DB transaction'},db:{x:470,y:190,w:200,h:62,t:'Consumer database',s:'processed_ids table'},dlq:{x:220,y:330,w:170,h:62,t:'Dead-letter topic',s:'poison messages'},ops:{x:470,y:330,w:200,h:62,t:'Alert and replay',s:'after a fix'}},
+ steps:[
+ {ph:'Duplicates are normal'},
+ {a:'prod',b:'broker',m:'send (ack lost)',mark:{broker:'warn'},h:'At-most-once or at-least-once?',p:'If the acknowledgement is lost, the producer cannot tell whether the broker stored the message. Not retrying risks losing it (at-most-once); retrying risks a duplicate (at-least-once). Almost every system chooses at-least-once.'},
+ {a:'prod',b:'broker',m:'retry: same PID + seq',mark:{broker:''},h:'The broker can drop producer retries',p:'Kafka’s idempotent producer, on by default since Kafka 3.0, numbers each batch with a producer ID and a sequence, so the broker discards the retried copy. That covers producer retries only.'},
+ {a:'broker',b:'cons',m:'deliver message 77',h:'Consumers still see repeats',p:'A consumer that crashes after doing the work but before committing gets the message again. Every broker redelivers in that situation.'},
+ {a:'cons',b:'db',m:'INSERT … ON CONFLICT DO NOTHING',h:'Make consumers idempotent',p:'Record each message ID in the same database transaction as the business change, and skip IDs already seen. At-least-once delivery plus idempotent processing gives effectively-once results.'},
+ {ph:'Publishing reliably'},
+ {a:'outbox',b:'prod',m:'relay reads new rows',h:'The transactional outbox',p:'Updating your database and publishing to a broker are two separate systems, and one can fail between them. Write the event to an outbox table in the same transaction as the change, and let a relay or a CDC tool such as Debezium publish it.'},
+ {ph:'When processing fails'},
+ {a:'cons',b:'dlq',m:'failed 5 times',mark:{dlq:'warn'},h:'Dead-letter, do not block',p:'Retry transient errors with backoff. Send messages that will never succeed to a dead-letter topic so the rest keep flowing. Kafka consumer groups have no built-in DLQ (frameworks such as Spring Kafka add one); Kafka 4.4 added one for share groups.'},
+ {a:'dlq',b:'ops',m:'alert, fix, replay',h:'Treat the DLQ as a work queue',p:'Alert on its size, fix the cause, then replay. A dead-letter queue that nobody watches is just data loss with extra steps.'}
+ ]},
+kfklog:{
+ nodes:{prod:{x:8,y:44,w:150,h:62,t:'Producer',s:'compressed batch'},active:{x:220,y:44,w:170,h:62,t:'Active segment',s:'…812.log, appending'},idx:{x:470,y:44,w:200,h:62,t:'.index and .timeindex',s:'offset → file position'},cons:{x:8,y:190,w:150,h:62,t:'Consumer',s:'fetch offset 500'},cache:{x:220,y:190,w:170,h:62,t:'OS page cache',s:'recent data in memory'},ret:{x:470,y:190,w:200,h:62,t:'Retention',s:'delete old segments'},old:{x:220,y:330,w:170,h:62,t:'Closed segments',s:'…000.log, read-only'},comp:{x:470,y:330,w:200,h:62,t:'Log compaction',s:'newest value per key'}},
+ steps:[
+ {ph:'Writing'},
+ {a:'prod',b:'active',m:'append batch',h:'Append only',p:'A partition is a directory of segment files. New batches go on the end of the active segment, still in the compressed format the producer made, so the broker does not decompress and recompress them.'},
+ {a:'active',b:'cache',m:'write, no fsync',h:'Durability comes from replicas',p:'Kafka writes into the operating system’s page cache and lets the kernel flush to disk. It relies on copies on other brokers for durability rather than calling fsync on every write, which is a large part of its speed.'},
+ {a:'active',b:'old',m:'roll at 1 GiB or 7 days',h:'Segments roll',p:'When the active segment reaches segment.bytes (1 GiB by default) or segment.ms (7 days), it is closed and a new one begins. Only closed segments can be deleted or compacted.'},
+ {ph:'Reading'},
+ {a:'cons',b:'idx',m:'where is offset 500?',h:'A sparse index lookup',p:'Each segment has an offset index and a time index. A binary search finds the nearest entry and a short scan finds the exact batch. Seeking by timestamp (offsetsForTimes) uses the time index.'},
+ {a:'cache',b:'cons',m:'disk → socket, zero-copy',h:'Reads mostly come from memory',p:'Consumers that keep up read data that is still in the page cache. On plaintext connections the kernel can copy bytes straight to the socket (sendfile) without passing through the JVM; TLS needs that copy, which costs some CPU.'},
+ {ph:'Cleaning up'},
+ {a:'old',b:'ret',m:'cleanup.policy=delete',h:'Delete by age or size',p:'retention.ms (7 days by default) or retention.bytes removes whole old segments. A consumer that falls further behind than retention loses data and restarts according to auto.offset.reset.'},
+ {a:'old',b:'comp',m:'cleanup.policy=compact',h:'Compaction keeps the latest value per key',p:'For changelog-style topics the log cleaner rewrites old segments, keeping only the newest record for each key. A record with a null value, a tombstone, removes the key after delete.retention.ms. __consumer_offsets is a compacted topic.'}
+ ]},
+kfkisr:{
+ nodes:{cons:{x:220,y:44,w:170,h:62,t:'Consumer',s:'reads up to the HW'},prod:{x:8,y:190,w:150,h:62,t:'Producer',s:'acks=all'},lead:{x:220,y:190,w:170,h:62,t:'Leader, broker 1',s:'log end 103 · HW 100'},f1:{x:470,y:44,w:200,h:62,t:'Follower, broker 2',s:'in sync'},ctrl:{x:470,y:190,w:200,h:62,t:'Controller',s:'ISR changes, elections'},f2:{x:470,y:330,w:200,h:62,t:'Follower, broker 3',s:'in sync'}},
+ steps:[
+ {ph:'One write'},
+ {a:'prod',b:'lead',m:'records 100–102',h:'The leader appends',p:'The leader’s log end offset moves to 103. Consumers cannot see these records yet.'},
+ {a:'lead',b:'f1',m:'records 100–102',also:[['lead','f2','records 100–102']],h:'Followers pull a copy',p:'Followers send fetch requests to the leader just as consumers do, and append what they receive to their own copy of the log.'},
+ {a:'f1',b:'lead',m:'Fetch from 103',also:[['f2','lead','Fetch from 103']],h:'The next fetch is the confirmation',p:'A follower asking for offset 103 proves it holds everything before it. Once every in-sync replica has asked, the high watermark (HW) advances to 103.'},
+ {a:'lead',b:'prod',m:'ack',h:'acks=all waits for the in-sync set',p:'With min.insync.replicas=2 and replication factor 3, a write fails with NotEnoughReplicas when only the leader is left, rather than being stored on a single broker.'},
+ {a:'lead',b:'cons',m:'records up to 102',h:'Consumers read only to the high watermark',p:'Anything above the HW could vanish in a failover, so consumers never see it. That is why a reader never observes a record that later disappears.'},
+ {ph:'A slow follower'},
+ {a:'lead',b:'ctrl',m:'shrink ISR: drop broker 3',mark:{f2:'warn'},h:'Out of the in-sync set',p:'A follower that has not caught up within replica.lag.time.max.ms (30 seconds) is removed from the in-sync replicas (ISR). It keeps fetching and rejoins once it has caught up.'},
+ {ph:'Leader failure'},
+ {a:'ctrl',b:'f1',m:'lead, leader epoch 8',mark:{lead:'bad',f1:'lead'},h:'Only an in-sync replica may lead',p:'The controller picks a new leader from the ISR and bumps the leader epoch. Other followers truncate anything the new leader does not have. unclean.leader.election.enable=false, the default, chooses a pause over data loss.'}
+ ]},
+kfkraft:{
+ nodes:{c1:{x:8,y:44,w:150,h:62,t:'Controller 1',s:'active (Raft leader)'},c2:{x:220,y:44,w:170,h:62,t:'Controller 2',s:'voter'},c3:{x:470,y:44,w:200,h:62,t:'Controller 3',s:'voter'},meta:{x:220,y:180,w:170,h:62,t:'__cluster_metadata',s:'Raft log of changes'},admin:{x:470,y:180,w:200,h:62,t:'Admin client',s:'create topic orders'},b1:{x:8,y:320,w:150,h:62,t:'Broker 1',s:'metadata cache'},b2:{x:220,y:320,w:170,h:62,t:'Broker 2',s:'metadata cache'},b3:{x:470,y:320,w:200,h:62,t:'Broker 3',s:'just started'}},
+ init:{b3:'warn'},
+ steps:[
+ {ph:'One source of truth'},
+ {a:'admin',b:'c1',m:'CreateTopics: orders',h:'Changes go to the active controller',p:'Creating topics, changing configs and ACLs all end up at the active controller: the leader of a small Raft quorum, usually three or five dedicated controller nodes.'},
+ {a:'c1',b:'meta',m:'TopicRecord, PartitionRecord ×6',h:'Metadata is an event log too',p:'Every change is a record appended to the __cluster_metadata log. The cluster’s state is whatever you get by replaying that log.'},
+ {a:'c1',b:'c2',m:'replicate',also:[['c1','c3','replicate']],h:'Committed by a majority',p:'Once two of three voters have the records they are committed. Periodic snapshots keep the log short.'},
+ {ph:'Brokers follow the log'},
+ {a:'meta',b:'b1',m:'new records',also:[['meta','b2','new records'],['meta','b3','new records']],h:'Brokers replay the metadata',p:'Brokers fetch the log and apply it to an in-memory cache. Changes travel as small increments, which is why KRaft clusters handle far more partitions and recover faster than the ZooKeeper-based design did.'},
+ {a:'b3',b:'c1',m:'register + heartbeat',mark:{b3:''},h:'Liveness by heartbeat',p:'Brokers register with the active controller and heartbeat to it. A broker that stops heartbeating is fenced, and leadership of its partitions moves to other brokers.'},
+ {ph:'Controller failover'},
+ {a:'c2',b:'c3',m:'vote for me, epoch 12',mark:{c1:'bad',c2:'lead'},h:'A new active controller',p:'If the active controller dies, the remaining voters hold a Raft election. The winner already has the committed log, so it takes over almost immediately. Kafka 4.0 removed ZooKeeper entirely; older clusters migrate to KRaft on 3.9 first.'}
+ ]},
+kfktier:{
+ zones:[{x:205,y:12,w:200,h:416,t:'Broker'},{x:455,y:12,w:257,h:416,t:'Remote tier'}],
+ nodes:{prod:{x:8,y:44,w:150,h:62,t:'Producer',s:'writes as usual'},local:{x:220,y:44,w:170,h:62,t:'Local disk',s:'last day of data'},rlm:{x:220,y:190,w:170,h:62,t:'Remote log manager',s:'copies closed segments'},meta:{x:470,y:44,w:200,h:62,t:'Remote log metadata',s:'which segment is where'},s3:{x:470,y:190,w:200,h:62,t:'Object storage',s:'S3, GCS, Azure Blob'},newb:{x:8,y:190,w:150,h:62,t:'New broker',s:'joins the cluster'},cons:{x:8,y:330,w:150,h:62,t:'Backfill consumer',s:'reads from offset 0'}},
+ init:{newb:'off'},
+ steps:[
+ {ph:'Two tiers'},
+ {a:'prod',b:'local',m:'append',h:'Hot data stays local',p:'With remote.storage.enable=true on a topic, the broker keeps only recent segments on its disk, for local.retention.ms. Total retention (retention.ms) can be months.'},
+ {a:'local',b:'rlm',m:'segment closed',h:'Closed segments are copied out',p:'The remote log manager on the partition leader uploads each closed segment with its indexes. Only the leader uploads, so the object store holds one copy, not three.'},
+ {a:'rlm',b:'s3',m:'upload segment + indexes',h:'Object storage holds the long tail',p:'Object storage is far cheaper per gigabyte than replicated broker disks and needs no capacity planning. Production-ready since Kafka 3.9.'},
+ {a:'rlm',b:'meta',m:'segment 0…5000 is remote',h:'Metadata tracks every segment',p:'An internal topic records which offsets live remotely, so any replica can serve or find them.'},
+ {ph:'Reading old data'},
+ {a:'cons',b:'rlm',m:'fetch offset 0',h:'Old reads go remote',p:'The broker sees that offset 0 is no longer local and fetches it from object storage. These reads have higher latency, and they no longer evict hot data from the page cache.'},
+ {a:'rlm',b:'s3',m:'range read',h:'Fetched on demand',p:'Data comes back in chunks and is served to the consumer. Compacted topics cannot use tiered storage yet.'},
+ {ph:'Why operators like it'},
+ {a:'newb',b:'local',m:'copy the local tail only',mark:{newb:''},h:'Faster scaling and recovery',p:'A new or replacement broker copies only the local tail, not months of history, so rebalancing takes minutes. Kafka 4.3 can also start an empty follower from the tiered offset (KIP-1023, off by default).'},
+ {a:'prod',b:'s3',m:'diskless (proposed)',h:'Next: diskless topics',p:'KIP-1150, accepted in March 2026 but not yet released, goes further: topics written straight to object storage with no broker disks or follower replication, trading latency for much lower cross-zone traffic costs.'}
+ ]},
+kfkprod:{
+ nodes:{app:{x:8,y:44,w:150,h:62,t:'send(record)',s:'your code'},ser:{x:220,y:44,w:170,h:62,t:'Serializer',s:'Avro + Schema Registry'},part:{x:470,y:44,w:200,h:62,t:'Partitioner',s:'murmur2(key) % 12'},acc:{x:470,y:190,w:200,h:62,t:'Record accumulator',s:'one batch per partition'},sender:{x:220,y:190,w:170,h:62,t:'Sender thread',s:'one request per broker'},cb:{x:8,y:330,w:150,h:62,t:'Callback / Future',s:'metadata or error'},broker:{x:220,y:330,w:170,h:62,t:'Partition leader',s:'checks the sequence'}},
+ steps:[
+ {ph:'Building a batch'},
+ {a:'app',b:'ser',m:'Order {id: 1042}',h:'send() does not wait',p:'It returns a Future straight away. It blocks only while fetching metadata or waiting for buffer space, and never longer than max.block.ms.'},
+ {a:'ser',b:'part',m:'key and value bytes',h:'Serialize',p:'Key and value become bytes. With Schema Registry the serializer registers or looks up the schema and prefixes its ID, so consumers can decode the record and schemas can evolve safely.'},
+ {a:'part',b:'acc',m:'partition 3',h:'Choose the partition',p:'With a key, a murmur2 hash means the same key always goes to the same partition, until you add partitions. Without a key, the sticky partitioner fills one batch at a time.'},
+ {a:'acc',b:'sender',m:'batch full or linger over',h:'Batch and compress',p:'Records collect per partition until batch.size (16 KB) fills or linger.ms (5 ms by default since Kafka 4.0) passes, and the batch is compressed as a whole. Bigger batches mean more throughput and better compression.'},
+ {ph:'Sending safely'},
+ {a:'sender',b:'broker',m:'Produce: PID 7, seq 42',h:'Idempotent by default',p:'enable.idempotence=true and acks=all are defaults since Kafka 3.0. Each batch carries a producer ID and a per-partition sequence number, so the broker rejects duplicates and gaps. Retries cannot duplicate or reorder, even with 5 requests in flight.'},
+ {a:'broker',b:'sender',m:'ack: offset 9811',h:'Stored on the in-sync replicas',p:'The response carries the offset the batch was written at.'},
+ {a:'sender',b:'cb',m:'RecordMetadata or exception',h:'Retry, then report',p:'Retriable errors, such as a moved leader or a timeout, are retried until delivery.timeout.ms (2 minutes) runs out. Then the callback receives the exception: always handle it, or failures pass silently.'}
+ ]},
+kfkgroup:{
+ nodes:{c1:{x:8,y:44,w:150,h:62,t:'Consumer 1',s:'P0, P1, P2'},c2:{x:8,y:190,w:150,h:62,t:'Consumer 2',s:'P3, P4, P5'},c3:{x:8,y:330,w:150,h:62,t:'Consumer 3',s:'new instance'},coord:{x:220,y:190,w:170,h:62,t:'Group coordinator',s:'a broker'},topic:{x:470,y:44,w:200,h:62,t:'orders: 6 partitions',s:'P0 … P5'},offs:{x:470,y:190,w:200,h:62,t:'__consumer_offsets',s:'this group’s positions'}},
+ init:{c3:'off'},
+ steps:[
+ {ph:'Steady state'},
+ {a:'c1',b:'coord',m:'heartbeat, epoch 4',also:[['c2','coord','heartbeat, epoch 4']],h:'Members heartbeat to the coordinator',p:'With the consumer rebalance protocol (KIP-848, group.protocol=consumer, generally available since Kafka 4.0), the coordinator on the broker works out the assignment and sends it in heartbeat responses.'},
+ {a:'topic',b:'c1',m:'records P0–P2',also:[['topic','c2','records P3–P5']],h:'Each partition, one owner',p:'Ownership is exclusive inside a group, which is what keeps per-partition ordering.'},
+ {ph:'A consumer joins'},
+ {a:'c3',b:'coord',m:'heartbeat: join',mark:{c3:''},h:'A third instance starts',p:'The coordinator bumps the group epoch and computes a new target: two partitions each.'},
+ {a:'coord',b:'c1',m:'revoke P2',also:[['coord','c2','revoke P5']],h:'Move only what must move',p:'Consumers 1 and 2 give up one partition each and keep processing the rest. The old eager protocol stopped every consumer on every change; the new one never stops the whole group.'},
+ {a:'c1',b:'offs',m:'commit P2 at 5120',h:'Commit before letting go',p:'onPartitionsRevoked in a rebalance listener is where to commit offsets and flush state for the partitions being taken away, so the next owner repeats as little work as possible.'},
+ {a:'coord',b:'c3',m:'assign P2, P5',h:'The new member takes over',p:'Consumer 3 resumes P2 from offset 5120 and P5 from its last commit.'},
+ {ph:'Failure'},
+ {a:'c2',b:'coord',m:'(silence)',mark:{c2:'bad'},h:'Missed heartbeats',p:'A member that stops heartbeating for session.timeout.ms (45 seconds) loses its partitions. Separately, a consumer that does not call poll() within max.poll.interval.ms (5 minutes) leaves the group: slow processing looks like a dead consumer. Static membership (group.instance.id) avoids rebalances during rolling restarts.'}
+ ]},
+kfkoffset:{
+ nodes:{part:{x:8,y:190,w:150,h:62,t:'Partition orders-3',s:'offsets 100…199'},cons:{x:220,y:190,w:170,h:62,t:'Consumer',s:'poll() → 100–149'},db:{x:470,y:44,w:200,h:62,t:'Database',s:'applies the results'},offs:{x:470,y:190,w:200,h:62,t:'__consumer_offsets',s:'committed: 150'},newc:{x:220,y:330,w:170,h:62,t:'New consumer',s:'replaces the crashed one'},reset:{x:470,y:330,w:200,h:62,t:'auto.offset.reset',s:'latest or earliest'}},
+ init:{newc:'off'},
+ steps:[
+ {ph:'Process, then commit: at-least-once'},
+ {a:'part',b:'cons',m:'records 100–149',h:'poll() returns a batch',p:'Up to max.poll.records (500) records at a time.'},
+ {a:'cons',b:'db',m:'apply 100–149',h:'Do the work first',p:'Write the results, call the API, whatever the consumer is for.'},
+ {a:'cons',b:'offs',m:'commitSync(150)',h:'Commit the next offset to read',p:'The committed offset is where to resume: the last processed offset plus one. Committing only after processing means a crash can cause reprocessing, never loss.'},
+ {ph:'The crash window'},
+ {a:'cons',b:'db',m:'apply 150–199',mark:{cons:'bad'},h:'A crash before the next commit',p:'Records 150–199 were applied, but the consumer died before committing 200.'},
+ {a:'offs',b:'newc',m:'resume at 150',mark:{newc:''},h:'Duplicates on restart',p:'The replacement starts at 150 and applies 150–199 again. Make the writes idempotent (upserts, a processed-ID table), or store the offset in the same database transaction as the results and seek to it on start-up.'},
+ {ph:'Other choices'},
+ {a:'newc',b:'offs',m:'commit, then process?',h:'Commit first means at-most-once',p:'Committing before processing loses records on a crash. Auto-commit (every 5 seconds, during poll) is at-least-once only if you finish each batch before polling again; handing records to other threads breaks that.'},
+ {a:'newc',b:'reset',m:'no committed offset',h:'New groups and expired offsets',p:'With no committed offset (a new group, or offsets expired after 7 days of inactivity), auto.offset.reset decides: latest, the default, skips history; earliest reads everything still retained.'}
+ ]},
+kfkshare:{
+ nodes:{part:{x:8,y:190,w:150,h:62,t:'Partition jobs-0',s:'a single partition'},sp:{x:220,y:190,w:170,h:62,t:'Share partition',s:'per-record delivery state'},w1:{x:470,y:44,w:200,h:56,t:'Worker 1',s:'share group "jobs"'},w2:{x:470,y:130,w:200,h:56,t:'Worker 2',s:'same partition'},w3:{x:470,y:216,w:200,h:56,t:'Worker 3',s:'same partition'},state:{x:220,y:330,w:170,h:62,t:'__share_group_state',s:'durable state'},dlq:{x:470,y:330,w:200,h:62,t:'Dead-letter topic',s:'Kafka 4.4'}},
+ steps:[
+ {ph:'Many workers, one partition'},
+ {a:'part',b:'sp',m:'records 0–299',h:'No exclusive ownership',p:'In a consumer group one partition feeds one consumer. A share group (KIP-932, production-ready since Kafka 4.2) lets any number of consumers fetch from the same partition: Kafka behaving like a work queue.'},
+ {a:'sp',b:'w1',m:'acquire 0–99',also:[['sp','w2','acquire 100–199'],['sp','w3','acquire 200–299']],h:'Records are acquired under a lock',p:'The broker hands each batch to one worker and locks it for the acquisition lock time (30 seconds by default). Workers scale past the partition count.'},
+ {a:'w1',b:'sp',m:'ACCEPT 0–99',h:'Acknowledge each record',p:'ACCEPT: done. RELEASE: put it back for another try. REJECT: never retry. RENEW (added in 4.2): extend the lock for long-running work.'},
+ {a:'w2',b:'sp',m:'RELEASE 142',h:'Released for redelivery',p:'Record 142 becomes available again and its delivery count goes up. There is no ordering guarantee in a share group, so use a consumer group when order matters.'},
+ {a:'sp',b:'state',m:'acked, counts',h:'Delivery state is durable',p:'Which records are acknowledged, and how many times each was delivered, is persisted in the internal __share_group_state topic and survives broker restarts.'},
+ {ph:'Failures'},
+ {a:'w3',b:'sp',m:'(lock expires)',mark:{w3:'bad'},h:'A worker dies mid-batch',p:'Its locks time out and records 200–299 return to the pool for other workers. No rebalance is needed.'},
+ {a:'sp',b:'dlq',m:'delivered 5 times',mark:{dlq:'warn'},h:'Poison records',p:'After the delivery count limit (5 by default) a record is archived instead of retried. Since Kafka 4.4 those records, and rejected ones, can go to a dead-letter topic (KIP-1191).'}
+ ]},
+kfktxn:{
+ nodes:{in:{x:8,y:44,w:150,h:62,t:'orders topic',s:'input'},app:{x:220,y:44,w:170,h:62,t:'Processor',s:'read, process, write'},tc:{x:470,y:44,w:200,h:62,t:'Transaction coordinator',s:'__transaction_state'},zombie:{x:8,y:190,w:150,h:62,t:'Old instance',s:'paused, epoch 3'},out:{x:220,y:190,w:170,h:62,t:'payments topic',s:'output'},offs:{x:470,y:190,w:200,h:62,t:'__consumer_offsets',s:'input position'},rc:{x:205,y:330,w:200,h:62,t:'Downstream consumer',s:'read_committed'}},
+ steps:[
+ {ph:'Start'},
+ {a:'app',b:'tc',m:'InitProducerId: pay-1',h:'A stable transactional.id',p:'The producer registers its transactional.id. The coordinator bumps the epoch for that id, which fences any older instance using it, and finishes or aborts whatever that instance left open.'},
+ {a:'in',b:'app',m:'records 40–49',h:'Read the input',p:'The consumer side polls as usual, with auto-commit off.'},
+ {ph:'One atomic unit'},
+ {a:'app',b:'out',m:'10 payment records',h:'Writes are pending',p:'The output records are written to their partitions immediately, but belong to an open transaction.'},
+ {a:'app',b:'offs',m:'sendOffsetsToTransaction(50)',h:'The input position joins the transaction',p:'Committing the consumer offset through the producer ties progress on the input to the output records: both happen, or neither does.'},
+ {a:'app',b:'tc',m:'commitTransaction',h:'Two-phase commit',p:'The coordinator records PREPARE_COMMIT in its log, writes commit markers into every partition involved, then records COMPLETE.'},
+ {a:'tc',b:'out',m:'COMMIT marker',also:[['tc','offs','COMMIT marker']],h:'Markers make it visible',p:'An abort writes ABORT markers instead, and those records are skipped by careful readers.'},
+ {a:'out',b:'rc',m:'committed records only',h:'Readers must opt in',p:'With isolation.level=read_committed, a consumer reads up to the last stable offset and skips aborted records. The default is read_uncommitted, so set it on downstream consumers.'},
+ {ph:'Fencing'},
+ {a:'zombie',b:'out',m:'produce, epoch 3',mark:{zombie:'bad'},h:'A zombie is fenced',p:'A paused old instance wakes up after a long GC pause and tries to write. Its epoch is stale, so the broker rejects it with ProducerFencedException. Since Kafka 4.0 the epoch is bumped on every transaction (KIP-890), closing the remaining gaps.'}
+ ]},
+kfkstreams:{
+ nodes:{in:{x:8,y:44,w:150,h:62,t:'clicks topic',s:'key = userId'},task:{x:220,y:44,w:170,h:62,t:'Stream task',s:'one per input partition'},out:{x:470,y:44,w:200,h:62,t:'clicks-per-user',s:'output topic'},store:{x:220,y:190,w:170,h:62,t:'State store',s:'RocksDB on local disk'},cl:{x:470,y:190,w:200,h:62,t:'Changelog topic',s:'compacted backup'},rep:{x:220,y:330,w:170,h:62,t:'Repartition topic',s:'when the key changes'},newi:{x:470,y:330,w:200,h:62,t:'Another instance',s:'takes over the task'}},
+ steps:[
+ {ph:'A stateful count'},
+ {a:'in',b:'task',m:'click {user: 42}',h:'A library, not a cluster',p:'Kafka Streams runs inside your own service. The topology is split into tasks, one per input partition, spread across all running instances of the app.'},
+ {a:'task',b:'store',m:'count[42] = 7',h:'State lives locally',p:'Aggregations, windows and joins keep their state in a local store, RocksDB by default, so lookups never call a remote database.'},
+ {a:'store',b:'cl',m:'put 42 → 7',h:'Every update is logged',p:'Each change is also written to a compacted changelog topic. That topic is the durable copy of the store.'},
+ {a:'task',b:'out',m:'user 42: 7 clicks',h:'Results go to a topic',p:'With processing.guarantee=exactly_once_v2, input offsets, changelog writes and output records commit together in one Kafka transaction.'},
+ {a:'task',b:'rep',m:'selectKey(country)',h:'Re-keying costs a round trip',p:'Grouping by a different key writes through an internal repartition topic so all records for a key meet in the same task. It is a common hidden cost: check the topology description.'},
+ {ph:'Failover'},
+ {a:'cl',b:'newi',m:'restore the store',mark:{task:'bad'},h:'An instance dies',p:'Its tasks move to other instances, which rebuild the store from the changelog before processing. Standby replicas (num.standby.replicas) keep warm copies so this takes seconds, not minutes.'},
+ {a:'newi',b:'store',m:'restored: resume',mark:{task:''},h:'Newer machinery',p:'The broker-side Streams rebalance protocol is generally available since Kafka 4.2 (with a limited feature set), and 4.4 adds transactional state stores so exactly-once failures no longer wipe a whole store.'}
+ ]},
+kfkconnect:{
+ nodes:{db:{x:8,y:44,w:150,h:62,t:'PostgreSQL',s:'orders table, WAL'},src:{x:220,y:44,w:170,h:62,t:'Debezium source',s:'reads the WAL'},sr:{x:470,y:44,w:200,h:62,t:'Schema Registry',s:'schema ID 17'},workers:{x:8,y:190,w:150,h:62,t:'Connect cluster',s:'workers run tasks'},topic:{x:220,y:190,w:170,h:62,t:'shop.public.orders',s:'change events'},sink:{x:470,y:190,w:200,h:62,t:'Sink connector',s:'S3, JDBC, Snowflake'},dlq:{x:220,y:330,w:170,h:62,t:'Connect DLQ',s:'with error headers'},lake:{x:470,y:330,w:200,h:62,t:'Warehouse or lake',s:'Iceberg, Snowflake'}},
+ steps:[
+ {ph:'Change data capture in'},
+ {a:'workers',b:'src',m:'start task',h:'Integration without code',p:'Connect is a cluster of workers configured with JSON over REST. Connectors are plugins: sources bring data in, sinks write it out. Configs and offsets live in internal topics.'},
+ {a:'db',b:'src',m:'UPDATE orders id 1042',h:'CDC reads the transaction log',p:'Debezium reads the write-ahead log (logical replication in PostgreSQL, the binlog in MySQL, CDC tables in SQL Server), so every committed change becomes an event, with no polling and no changes to the application.'},
+ {a:'src',b:'sr',m:'register schema',h:'Schemas are registered',p:'The converter registers the record schema and gets an ID back. Messages carry the ID, not the whole schema.'},
+ {a:'src',b:'topic',m:'key 1042: before, after',h:'Change events keyed by primary key',p:'Each event holds the row before and after and the operation. Keying by primary key keeps changes to one row in order. The same machinery publishes transactional-outbox tables.'},
+ {ph:'Out to other systems'},
+ {a:'topic',b:'sink',m:'consume',h:'Sinks are consumer groups',p:'Sink tasks consume like any group, so they scale with partitions and resume from committed offsets.'},
+ {a:'sr',b:'sink',m:'schema 17',h:'Compatibility is enforced',p:'BACKWARD compatibility, the default, means a new schema can read old data: add fields with defaults, never remove required ones. The registry rejects incompatible schemas when the producer registers them.'},
+ {a:'sink',b:'lake',m:'upsert batch',h:'Idempotent writes',p:'Sinks upsert by key or use deterministic file names, so a restart does not create duplicates.'},
+ {a:'sink',b:'dlq',m:'cannot convert record',mark:{dlq:'warn'},h:'Bad records go aside',p:'errors.tolerance=all with errors.deadletterqueue.topic.name sends records that fail conversion or transformation to a dead-letter topic with the error in its headers, instead of killing the task.'}
+ ]},
+kfklag:{
+ nodes:{prod:{x:8,y:44,w:150,h:62,t:'Producers',s:'1,000 records/s'},part:{x:220,y:44,w:170,h:62,t:'orders partitions',s:'log end 51,200'},cons:{x:470,y:44,w:200,h:62,t:'Consumer group',s:'committed 38,900'},mon:{x:8,y:190,w:150,h:62,t:'Lag monitor',s:'end − committed'},alert:{x:220,y:190,w:170,h:62,t:'Alert',s:'lag growing 10 min'},fix:{x:470,y:190,w:200,h:62,t:'Fixes',s:'scale, batch, re-key'},hot:{x:8,y:330,w:150,h:62,t:'Hot partition',s:'one key = 40%'},slow:{x:470,y:330,w:200,h:62,t:'Slow handler',s:'one DB call per record'}},
+ steps:[
+ {ph:'Measure'},
+ {a:'prod',b:'part',m:'produce',h:'Records keep arriving',p:'Lag is the gap between what has been written and what the group has processed.'},
+ {a:'part',b:'mon',m:'log end offsets',also:[['cons','mon','committed offsets']],h:'Lag = log end offset − committed offset',p:'Measured per partition. kafka-consumer-groups.sh --describe shows it; in production export it as a metric, and track time lag too: the age of the oldest unprocessed record.'},
+ {a:'mon',b:'alert',m:'lag 12,300 and rising',h:'Alert on the trend',p:'A steady lag is fine. Lag that keeps growing means consumers are slower than producers, and eventually retention will delete records nobody has read.'},
+ {ph:'Diagnose'},
+ {a:'alert',b:'hot',m:'only one partition behind?',mark:{hot:'warn'},h:'Skew: a hot key',p:'One key gets most of the traffic, so one partition, and therefore one consumer, does most of the work. Spread the key (add a suffix), or use a share group if ordering does not matter.'},
+ {a:'alert',b:'slow',m:'every partition behind?',mark:{slow:'warn'},h:'The handler is slow',p:'Profile the processing. A synchronous database or HTTP call per record is the usual culprit: batch the writes, use async I/O, or process within a partition in parallel by key (Confluent Parallel Consumer).'},
+ {a:'alert',b:'cons',m:'rebalancing again?',mark:{cons:'warn'},h:'A rebalance loop',p:'If one poll batch takes longer than max.poll.interval.ms, the consumer is removed, the group rebalances, and the cycle repeats. Lower max.poll.records or speed up processing; look for "leaving group" in the logs.'},
+ {ph:'Fix'},
+ {a:'fix',b:'cons',m:'consumers ≤ partitions',mark:{cons:'',hot:'',slow:''},h:'Scaling has a ceiling',p:'More consumers help only up to the partition count. Adding partitions later remaps keys to partitions, which breaks per-key ordering during the change, so size partition counts up front.'}
  ]}
 };

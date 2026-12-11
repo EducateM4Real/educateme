@@ -23,6 +23,10 @@ Animated diagrams that follow one request at a time through common systems.
   - `ai-evals.html`: eval harnesses, agent traces, guardrails, cost and latency
   - `ai-mcp.html`: MCP 2026-07-28 requests, OAuth for remote servers, multi round-trip requests
   - `ai-finetune.html`: LoRA and QLoRA, how assistants are trained, tuning embedding models
+- `messaging.html`: messaging platforms series: why messaging, message queues (RabbitMQ), event streaming (Apache Kafka), delivery guarantees (idempotent consumers, outbox, dead-letter queues), plus a table for choosing a platform
+  - `kafka-internals.html`: a partition on disk, replication with the ISR and high watermark, the KRaft controller quorum, tiered storage
+  - `kafka-clients.html`: inside the producer, consumer groups and KIP-848 rebalancing, offsets and duplicates, share groups (Kafka as a queue)
+  - `kafka-streaming.html`: transactions and exactly-once, Kafka Streams state, Connect with Debezium CDC and Schema Registry, troubleshooting consumer lag
 - `databases.html`: an eight-chapter database series: tables and keys, relational and non-relational data modeling, indexes, the life of a query, query optimization, transactions, replication, sharding
   - `db-modeling.html`: normalisation, document modelling (embed or reference), key design for DynamoDB-style stores
   - `db-schema.html`: schema design choices, composite index column order, covering indexes and index cost
@@ -71,4 +75,4 @@ Every diagram has a **Narrate** button. It reads each step aloud with the browse
 
 ## Tools
 
-The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`, `frontend-projects.html`, `devops-*.html`, `ai-*.html`, `db-*.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.
+The deep-dive pages (`auth-*.html`, `docker-deep.html`, `kubernetes-deep.html`, `frontend-lifecycle.html`, `typescript-deep.html`, `frontend-projects.html`, `devops-*.html`, `ai-*.html`, `db-*.html`, `kafka-*.html`) are generated. Edit the specs in `tools/specs_*.py`, then run `python3 tools/build_deep_dives.py`. `python3 tools/check_diagrams.py` (needs Node.js) lists every diagram and the pages that use it, and flags broken references.

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka exactly-once, Streams and Connect</title>
+<meta name="claude:search" content="Deep dive: exactly-once, Kafka Streams, Connect and troubleshooting. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="messaging.html#kafka">← Messaging platforms: Kafka</a>
+<h1>Deep dive: exactly-once, Kafka Streams, Connect and troubleshooting</h1>
+<p>How Kafka transactions make read-process-write atomic, how Kafka Streams keeps local state safe, how Connect and Debezium move data in and out without code, and how to work out why a consumer group is falling behind.</p>
+<nav class="pills" aria-label="On this page"><a href="#kfktxn">Transactions and exactly-once processing</a><a href="#kfkstreams">Kafka Streams: state and changelogs</a><a href="#kfkconnect">Kafka Connect, CDC and Schema Registry</a><a href="#kfklag">Troubleshooting consumer lag</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="kfktxn"><div class="wrap">
+<h2>Transactions and exactly-once processing</h2>
+<p class="lede">Output records and the input offset commit together, and a zombie instance cannot sneak in a late write.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfktxn"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A processor registers a transactional id, reads input, writes output records and the input offset inside a transaction, the coordinator writes commit markers, read_committed consumers see the result, and an old instance with a stale epoch is fenced."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kfkstreams"><div class="wrap">
+<h2>Kafka Streams: state and changelogs</h2>
+<p class="lede">Stateful stream processing as a library: local RocksDB state, backed up to a compacted topic.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfkstreams"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A stream task counts clicks per user in a local state store, logs each update to a changelog topic, writes results to an output topic, repartitions when re-keying, and another instance restores the store from the changelog after a failure."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kfkconnect"><div class="wrap">
+<h2>Kafka Connect, CDC and Schema Registry</h2>
+<p class="lede">Change data capture from a database into Kafka, and from Kafka into a warehouse, without writing a consumer.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfkconnect"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A Connect worker runs a Debezium source that reads the PostgreSQL write-ahead log, registers a schema and writes keyed change events; a sink connector upserts them into a warehouse and sends bad records to a dead-letter topic."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kfklag"><div class="wrap">
+<h2>Troubleshooting consumer lag</h2>
+<p class="lede">Lag is the most watched Kafka metric. Here is how to read it and the three usual causes.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfklag"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A lag monitor compares log end offsets with committed offsets and alerts on growth; the cause is a hot partition, a slow handler, or a rebalance loop; scaling consumers only helps up to the partition count."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Exactly-once: a transactional read-process-write loop (Java)</h3><div class="codebox"><pre><code>pp.put(&quot;transactional.id&quot;, &quot;payments-&quot; + instanceId);   // stable per instance
+cp.put(&quot;isolation.level&quot;, &quot;read_committed&quot;);
+cp.put(&quot;enable.auto.commit&quot;, false);
+
+producer.initTransactions();                 // fences older instances
+while (running) {
+  var records = consumer.poll(Duration.ofMillis(200));
+  if (records.isEmpty()) continue;
+  producer.beginTransaction();
+  try {
+    for (var r : records)
+      producer.send(new ProducerRecord&lt;&gt;(&quot;payments&quot;, r.key(), charge(r.value())));
+    producer.sendOffsetsToTransaction(nextOffsets(records), consumer.groupMetadata());
+    producer.commitTransaction();
+  } catch (ProducerFencedException e) {
+    producer.close(); break;                 // another instance took over
+  } catch (KafkaException e) {
+    producer.abortTransaction();
+    rewindToCommitted(consumer);             // re-read the batch
+  }
+}</code></pre></div></div><div><h3>What “exactly-once” covers</h3><ul><li><strong>Covered:</strong> Kafka in, Kafka out. Output records, state store changelogs and input offsets commit atomically.</li><li><strong>Not covered:</strong> side effects outside Kafka: a database write, an email, an HTTP call. Those still need idempotent writes or the outbox pattern.</li><li>Downstream consumers must use <code>isolation.level=read_committed</code>, or they see aborted records.</li><li>Kafka Streams: set <code>processing.guarantee=exactly_once_v2</code> and get all of this without writing the loop yourself.</li><li>Transactions add latency (commit markers, per-transaction epochs); commit every few hundred milliseconds, not per record.</li></ul></div><div><h3>A Kafka Streams application</h3><div class="codebox"><pre><code>var b = new StreamsBuilder();
+b.stream(&quot;clicks&quot;, Consumed.with(Serdes.String(), clickSerde))
+ .groupByKey()
+ .windowedBy(TimeWindows.ofSizeWithNoGrace(Duration.ofMinutes(5)))
+ .count(Materialized.as(&quot;clicks-per-user-5m&quot;))
+ .toStream()
+ .map((window, n) -&gt; KeyValue.pair(window.key(), n))
+ .to(&quot;clicks-per-user&quot;, Produced.with(Serdes.String(), Serdes.Long()));
+
+var p = new Properties();
+p.put(StreamsConfig.APPLICATION_ID_CONFIG, &quot;click-counter&quot;);   // also the group id
+p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;kafka-1:9092&quot;);
+p.put(StreamsConfig.PROCESSING_GUARANTEE_CONFIG, StreamsConfig.EXACTLY_ONCE_V2);
+p.put(StreamsConfig.NUM_STANDBY_REPLICAS_CONFIG, 1);
+new KafkaStreams(b.build(), p).start();</code></pre></div></div><div><h3>A Debezium PostgreSQL source connector</h3><div class="codebox"><pre><code>POST /connectors
+{
+  &quot;name&quot;: &quot;orders-cdc&quot;,
+  &quot;config&quot;: {
+    &quot;connector.class&quot;: &quot;io.debezium.connector.postgresql.PostgresConnector&quot;,
+    &quot;database.hostname&quot;: &quot;db.internal&quot;,
+    &quot;database.port&quot;: &quot;5432&quot;,
+    &quot;database.user&quot;: &quot;debezium&quot;,
+    &quot;database.password&quot;: &quot;${file:/secrets/db.properties:password}&quot;,
+    &quot;database.dbname&quot;: &quot;shop&quot;,
+    &quot;topic.prefix&quot;: &quot;shop&quot;,
+    &quot;table.include.list&quot;: &quot;public.orders&quot;,
+    &quot;plugin.name&quot;: &quot;pgoutput&quot;,
+    &quot;key.converter&quot;: &quot;io.confluent.connect.avro.AvroConverter&quot;,
+    &quot;key.converter.schema.registry.url&quot;: &quot;http://schema-registry:8081&quot;,
+    &quot;value.converter&quot;: &quot;io.confluent.connect.avro.AvroConverter&quot;,
+    &quot;value.converter.schema.registry.url&quot;: &quot;http://schema-registry:8081&quot;
+  }
+}</code></pre></div></div><div><h3>Schema compatibility modes</h3><div class="tbl"><table><thead><tr><th>Mode</th><th>New schema can…</th><th>Safe changes</th><th>Upgrade first</th></tr></thead><tbody><tr><td>BACKWARD (default)</td><td>read data written with the previous schema</td><td>Add optional fields; delete fields</td><td>Consumers</td></tr><tr><td>FORWARD</td><td>be read by the previous schema</td><td>Add fields; delete optional fields</td><td>Producers</td></tr><tr><td>FULL</td><td>both of the above</td><td>Add or delete optional fields only</td><td>Either</td></tr><tr><td>*_TRANSITIVE</td><td>the same, against every earlier version</td><td>As above</td><td>As above</td></tr><tr><td>NONE</td><td>anything</td><td>Anything, at your own risk</td><td>Everything at once</td></tr></tbody></table></div></div><div class="wide"><h3>Troubleshooting: symptom → cause → fix</h3><div class="tbl"><table><thead><tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr></thead><tbody><tr><td>Lag on one partition only</td><td>Hot key</td><td>Spread the key; or a share group if order is not needed</td></tr><tr><td>Lag on every partition</td><td>Slow per-record processing</td><td>Batch I/O, async calls, parallel-by-key processing</td></tr><tr><td>Repeated rebalances, "leaving group" in logs</td><td>Poll batch exceeds <code>max.poll.interval.ms</code></td><td>Lower <code>max.poll.records</code>; speed up handler</td></tr><tr><td><code>NotEnoughReplicasException</code></td><td>ISR smaller than <code>min.insync.replicas</code></td><td>Fix the lagging or dead broker; do not lower the setting</td></tr><tr><td><code>RecordTooLargeException</code></td><td>Message bigger than <code>max.request.size</code> / <code>message.max.bytes</code></td><td>Compress; store the payload elsewhere and send a reference</td></tr><tr><td><code>ProducerFencedException</code></td><td>Two instances share one <code>transactional.id</code>, or a zombie</td><td>Unique, stable ids per instance; close and restart</td></tr><tr><td>Consumer starts at the end, misses data</td><td>No committed offset, <code>auto.offset.reset=latest</code></td><td>Use earliest, or reset the group</td></tr><tr><td>Under-replicated partitions</td><td>Slow disk, network, or overloaded broker</td><td>Check broker metrics; rebalance partition leadership</td></tr></tbody></table></div></div><div class="wide"><h3>CLI cheat sheet</h3><div class="codebox"><pre><code># group lag, per partition
+bin/kafka-consumer-groups.sh --bootstrap-server kafka-1:9092 --describe --group fulfillment
+
+# reset a stopped group to a point in time (dry run first, then --execute)
+bin/kafka-consumer-groups.sh --bootstrap-server kafka-1:9092 --group fulfillment \
+  --topic orders --reset-offsets --to-datetime 2026-12-10T00:00:00.000 --dry-run
+
+# peek at records with keys and headers
+bin/kafka-console-consumer.sh --bootstrap-server kafka-1:9092 --topic orders \
+  --from-beginning --max-messages 5 \
+  --property print.key=true --property print.headers=true
+
+# share groups
+bin/kafka-share-groups.sh --bootstrap-server kafka-1:9092 --describe --group jobs</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://kafka.apache.org/documentation/#semantics">Apache Kafka documentation: transactions and semantics</a></li><li><a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-890%3A+Transactions+Server-Side+Defense">KIP-890: Transactions server-side defense</a></li><li><a href="https://kafka.apache.org/documentation/streams/">Kafka Streams documentation</a></li><li><a href="https://kafka.apache.org/blog/2026/10/22/apache-kafka-4.4.0-release-announcement/">Apache Kafka 4.4.0 release announcement (transactional state stores)</a></li><li><a href="https://kafka.apache.org/documentation/#connect">Kafka Connect documentation</a></li><li><a href="https://debezium.io/documentation/reference/stable/connectors/postgresql.html">Debezium PostgreSQL connector</a></li><li><a href="https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html">Confluent Schema Registry: schema evolution and compatibility</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for Apache Kafka 4.4; checked in December 2026. Sample names and values are marked. <a href="messaging.html#kafka">Messaging platforms: Kafka</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

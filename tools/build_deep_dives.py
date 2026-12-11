@@ -3,7 +3,7 @@
 Usage (from the repo root or anywhere):
     python3 tools/build_deep_dives.py
 
-Each spec (in specs_auth.py, specs_containers.py and specs_frontend.py) describes one page:
+Each spec (in tools/specs_*.py) describes one page:
     file      output file name, e.g. 'auth-jwt.html'
     title     page heading; lede: intro paragraph
     diagrams  list of (data.js key, section heading, section intro, aria-label)
@@ -27,6 +27,7 @@ from specs_frontend import SPECS3 as FRONTEND_SPECS  # noqa: E402
 from specs_devops import SPECS4 as DEVOPS_SPECS  # noqa: E402
 from specs_ai import SPECS5 as AI_SPECS  # noqa: E402
 from specs_db import SPECS6 as DB_SPECS  # noqa: E402
+from specs_messaging import SPECS7 as MSG_SPECS  # noqa: E402
 
 FONT = ('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">')
@@ -115,6 +116,11 @@ def main():
     for s in DEVOPS_SPECS:
         html = page(s, f"devops.html#{s['anchor']}", f"DevOps: {s['chname']}",
                     'Tool versions and practices checked in December 2026; sample names and values are marked.')
+        (ROOT / s['file']).write_text(html, encoding='utf-8')
+        print('wrote', s['file'])
+    for s in MSG_SPECS:
+        html = page(s, f"messaging.html#{s['anchor']}", f"Messaging platforms: {s['chname']}",
+                    'Behaviour described for Apache Kafka 4.4; checked in December 2026. Sample names and values are marked.')
         (ROOT / s['file']).write_text(html, encoding='utf-8')
         print('wrote', s['file'])
 

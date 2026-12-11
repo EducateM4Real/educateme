@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka producers and consumers</title>
+<meta name="claude:search" content="Deep dive: Kafka producers, consumers and share groups. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="messaging.html#kafka">← Messaging platforms: Kafka</a>
+<h1>Deep dive: Kafka producers, consumers and share groups</h1>
+<p>What happens between producer.send() and a stored record, how consumer groups share partitions and rebalance under the new protocol, where duplicates come from when committing offsets, and how share groups turn Kafka into a work queue.</p>
+<nav class="pills" aria-label="On this page"><a href="#kfkprod">Inside the producer</a><a href="#kfkgroup">Consumer groups and rebalancing</a><a href="#kfkoffset">Offsets, commits and duplicates</a><a href="#kfkshare">Share groups: Kafka as a queue</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="kfkprod"><div class="wrap">
+<h2>Inside the producer</h2>
+<p class="lede">Serialize, partition, batch, compress, send, and retry without creating duplicates.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfkprod"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="send() passes a record through the serializer and partitioner into a per-partition batch; the sender thread sends it with a producer ID and sequence number; the leader acknowledges with an offset or the callback receives an error."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kfkgroup"><div class="wrap">
+<h2>Consumer groups and rebalancing</h2>
+<p class="lede">The consumer rebalance protocol (KIP-848) moves the assignment logic to the broker and moves only the partitions that need to move.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfkgroup"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Two consumers heartbeat to the group coordinator; a third joins; the coordinator revokes one partition from each, they commit their offsets, and the new consumer is assigned them; a consumer that stops heartbeating loses its partitions."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kfkoffset"><div class="wrap">
+<h2>Offsets, commits and duplicates</h2>
+<p class="lede">When you commit decides whether a crash means lost records or repeated ones.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfkoffset"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A consumer processes records 100 to 149 and commits 150; it crashes after applying 150 to 199; the replacement resumes at 150 and reprocesses them; a group with no committed offset falls back to auto.offset.reset."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kfkshare"><div class="wrap">
+<h2>Share groups: Kafka as a queue</h2>
+<p class="lede">Queues for Kafka (KIP-932) lets many workers consume one partition, with per-record acknowledgement, redelivery and a delivery limit.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfkshare"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Three workers acquire different batches from one share partition, accept or release records, a dead worker’s locks expire and records return to the pool, and a record delivered five times goes to a dead-letter topic."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div><h3>Producer settings</h3><div class="tbl"><table><thead><tr><th>Setting</th><th>Default (Kafka 4.x)</th><th>Notes</th></tr></thead><tbody><tr><td><code>acks</code></td><td>all</td><td>Wait for all in-sync replicas</td></tr><tr><td><code>enable.idempotence</code></td><td>true</td><td>Dedups retries; needs acks=all</td></tr><tr><td><code>linger.ms</code></td><td>5</td><td>Wait to fill batches; 10–50 for throughput-heavy producers</td></tr><tr><td><code>batch.size</code></td><td>16384</td><td>Per-partition batch, bytes; 64–256 KB with higher linger</td></tr><tr><td><code>compression.type</code></td><td>none</td><td><code>zstd</code> or <code>lz4</code> usually pays for itself</td></tr><tr><td><code>delivery.timeout.ms</code></td><td>120000</td><td>Upper bound on send() including retries</td></tr><tr><td><code>max.in.flight.requests.per.connection</code></td><td>5</td><td>Up to 5 keeps ordering with idempotence</td></tr></tbody></table></div></div><div><h3>Consumer settings</h3><div class="tbl"><table><thead><tr><th>Setting</th><th>Default</th><th>Notes</th></tr></thead><tbody><tr><td><code>group.protocol</code></td><td>classic</td><td>Set <code>consumer</code> for the KIP-848 protocol</td></tr><tr><td><code>enable.auto.commit</code></td><td>true</td><td>Turn off and commit after processing for clear semantics</td></tr><tr><td><code>auto.offset.reset</code></td><td>latest</td><td><code>earliest</code> to read history in a new group</td></tr><tr><td><code>max.poll.records</code></td><td>500</td><td>Lower it if batches take too long</td></tr><tr><td><code>max.poll.interval.ms</code></td><td>300000</td><td>Max time between polls before the consumer is removed</td></tr><tr><td><code>session.timeout.ms</code></td><td>45000</td><td>Heartbeat silence before failure (set on the broker group config for the new protocol)</td></tr><tr><td><code>isolation.level</code></td><td>read_uncommitted</td><td><code>read_committed</code> when producers use transactions</td></tr><tr><td><code>group.instance.id</code></td><td>none</td><td>Static membership: no rebalance on a quick restart</td></tr></tbody></table></div></div><div class="wide"><h3>A producer and an at-least-once consumer (Java)</h3><div class="codebox"><pre><code>var pp = new Properties();
+pp.put(&quot;bootstrap.servers&quot;, &quot;kafka-1:9092&quot;);
+pp.put(&quot;key.serializer&quot;, StringSerializer.class.getName());
+pp.put(&quot;value.serializer&quot;, KafkaAvroSerializer.class.getName());
+pp.put(&quot;schema.registry.url&quot;, &quot;http://schema-registry:8081&quot;);
+pp.put(&quot;compression.type&quot;, &quot;zstd&quot;);
+pp.put(&quot;linger.ms&quot;, 20);
+try (var producer = new KafkaProducer&lt;String, Order&gt;(pp)) {
+  producer.send(new ProducerRecord&lt;&gt;(&quot;orders&quot;, order.customerId(), order), (md, ex) -&gt; {
+    if (ex != null) log.error(&quot;send failed for order {}&quot;, order.id(), ex);   // never ignore
+  });
+}
+
+var cp = new Properties();
+cp.put(&quot;bootstrap.servers&quot;, &quot;kafka-1:9092&quot;);
+cp.put(&quot;group.id&quot;, &quot;fulfillment&quot;);
+cp.put(&quot;group.protocol&quot;, &quot;consumer&quot;);        // KIP-848
+cp.put(&quot;enable.auto.commit&quot;, false);
+cp.put(&quot;key.deserializer&quot;, StringDeserializer.class.getName());
+cp.put(&quot;value.deserializer&quot;, KafkaAvroDeserializer.class.getName());
+cp.put(&quot;schema.registry.url&quot;, &quot;http://schema-registry:8081&quot;);
+try (var consumer = new KafkaConsumer&lt;String, Order&gt;(cp)) {
+  consumer.subscribe(List.of(&quot;orders&quot;));
+  while (running) {
+    var records = consumer.poll(Duration.ofMillis(500));
+    for (var r : records) fulfil(r.value());   // idempotent: upsert by order id
+    consumer.commitSync();                       // commits next offsets after processing
+  }
+}</code></pre></div></div><div><h3>A share consumer (Kafka 4.2+, Java client)</h3><div class="codebox"><pre><code>var p = new Properties();
+p.put(&quot;bootstrap.servers&quot;, &quot;kafka-1:9092&quot;);
+p.put(&quot;group.id&quot;, &quot;jobs&quot;);
+p.put(&quot;share.acknowledgement.mode&quot;, &quot;explicit&quot;);
+p.put(&quot;key.deserializer&quot;, StringDeserializer.class.getName());
+p.put(&quot;value.deserializer&quot;, StringDeserializer.class.getName());
+try (var consumer = new KafkaShareConsumer&lt;String, String&gt;(p)) {
+  consumer.subscribe(List.of(&quot;jobs&quot;));
+  while (running) {
+    for (var r : consumer.poll(Duration.ofMillis(500))) {
+      try { run(r.value()); consumer.acknowledge(r, AcknowledgeType.ACCEPT); }
+      catch (TransientException e) { consumer.acknowledge(r, AcknowledgeType.RELEASE); }
+      catch (Exception e) { consumer.acknowledge(r, AcknowledgeType.REJECT); }
+    }
+    consumer.commitSync();
+  }
+}</code></pre></div></div><div><h3>Consumer group or share group?</h3><div class="tbl"><table><thead><tr><th></th><th>Consumer group</th><th>Share group</th></tr></thead><tbody><tr><td>Partition ownership</td><td>Exclusive: one consumer per partition</td><td>Shared: many consumers per partition</td></tr><tr><td>Max parallelism</td><td>Number of partitions</td><td>Not limited by partitions</td></tr><tr><td>Ordering</td><td>Per partition, guaranteed</td><td>Not guaranteed</td></tr><tr><td>Progress tracking</td><td>One offset per partition</td><td>State per record: acked, released, delivery count</td></tr><tr><td>Redelivery of one failed record</td><td>Seek back, or build retry topics</td><td>RELEASE; automatic on lock timeout</td></tr><tr><td>Dead-letter queue</td><td>Framework-level (e.g. Spring Kafka)</td><td>Built in from Kafka 4.4 (KIP-1191)</td></tr><tr><td>Good for</td><td>Event streams, CDC, ordered processing</td><td>Job and task queues, uneven work</td></tr><tr><td>Clients</td><td>All</td><td>Java client first; others catching up</td></tr></tbody></table></div></div><div><h3>Habits that prevent incidents</h3><ul><li>Always handle the send callback or Future; log the key and topic on failure.</li><li>Choose keys deliberately: the key is your ordering and your load distribution.</li><li>Commit after processing, and make processing idempotent.</li><li>Keep per-record work fast; move slow I/O out of the poll loop or batch it.</li><li>Close consumers on shutdown so the group reassigns partitions at once.</li><li>Use <code>group.protocol=consumer</code> on Kafka 4.x; Kafka 4.3 already logs a warning for the classic protocol.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://kafka.apache.org/documentation/#producerconfigs">Apache Kafka documentation: producer and consumer configs</a></li><li><a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol">KIP-848: The next generation of the consumer rebalance protocol</a></li><li><a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka">KIP-932: Queues for Kafka</a></li><li><a href="https://kafka.apache.org/blog/2026/02/17/apache-kafka-4.2.0-release-announcement/">Apache Kafka 4.2.0 release announcement (share groups production-ready)</a></li><li><a href="https://kafka.apache.org/blog/2026/10/22/apache-kafka-4.4.0-release-announcement/">Apache Kafka 4.4.0 release announcement (share group DLQ)</a></li><li><a href="https://docs.confluent.io/platform/current/clients/share-consumers.html">Confluent: share consumers</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for Apache Kafka 4.4; checked in December 2026. Sample names and values are marked. <a href="messaging.html#kafka">Messaging platforms: Kafka</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

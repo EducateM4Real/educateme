@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside a Kafka cluster</title>
+<meta name="claude:search" content="Deep dive: inside a Kafka cluster. An animated explainer page with 4 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="messaging.html#kafka">← Messaging platforms: Kafka</a>
+<h1>Deep dive: inside a Kafka cluster</h1>
+<p>What a partition looks like on disk, how replication and the high watermark keep acknowledged data safe, how the KRaft controller quorum replaced ZooKeeper, and how tiered storage moves old data to object storage. Described for Apache Kafka 4.4, the current release.</p>
+<nav class="pills" aria-label="On this page"><a href="#kfklog">A partition on disk</a><a href="#kfkisr">Replication, the ISR and the high watermark</a><a href="#kfkraft">KRaft: the controller quorum</a><a href="#kfktier">Tiered storage</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="kfklog"><div class="wrap">
+<h2>A partition on disk</h2>
+<p class="lede">A partition is a set of append-only segment files with sparse indexes. Most of Kafka’s speed comes from sequential writes, the page cache and zero-copy reads.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfklog"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A producer appends a batch to the active segment through the page cache; segments roll; a consumer finds offset 500 through the sparse index; old segments are deleted by retention or compacted to the newest value per key."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kfkisr"><div class="wrap">
+<h2>Replication, the ISR and the high watermark</h2>
+<p class="lede">Why acks=all with min.insync.replicas=2 means an acknowledged record survives a broker failure, and why consumers never see a record that later vanishes.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfkisr"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A leader appends records, followers fetch them, the high watermark advances once all in-sync replicas confirm, a lagging follower is dropped from the ISR, and the controller elects a new leader from the ISR."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kfkraft"><div class="wrap">
+<h2>KRaft: the controller quorum</h2>
+<p class="lede">Since Kafka 4.0, cluster metadata lives in a Raft-replicated log inside Kafka itself. No ZooKeeper.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfkraft"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An admin request reaches the active controller, which appends metadata records that a majority of controllers replicate; brokers fetch and replay the metadata log and heartbeat; a controller failure triggers a Raft election."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="kfktier"><div class="wrap">
+<h2>Tiered storage</h2>
+<p class="lede">Keep a day of data on broker disks and months in object storage, with the same topic and the same client API.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kfktier"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Closed segments are copied from broker disk to object storage with metadata; old reads are fetched from object storage; a new broker copies only the local tail; diskless topics are the proposed next step."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Topic and broker settings that matter most</h3><div class="tbl"><table><thead><tr><th>Setting</th><th>Default</th><th>Recommended / meaning</th></tr></thead><tbody><tr><td><code>replication.factor</code></td><td>1 (cluster default 1)</td><td>3 for anything you care about</td></tr><tr><td><code>min.insync.replicas</code></td><td>1</td><td>2 with RF 3: acks=all then survives one broker loss without losing data</td></tr><tr><td><code>unclean.leader.election.enable</code></td><td>false</td><td>Keep false: never elect a replica that may be missing data</td></tr><tr><td><code>retention.ms</code></td><td>604800000 (7 days)</td><td><code>-1</code> keeps for ever; size it to how far consumers may need to replay</td></tr><tr><td><code>cleanup.policy</code></td><td>delete</td><td><code>compact</code> for changelog/latest-state topics; <code>compact,delete</code> for both</td></tr><tr><td><code>segment.bytes</code></td><td>1 GiB</td><td>Smaller segments let retention and compaction act sooner</td></tr><tr><td><code>remote.storage.enable</code></td><td>false</td><td>Turns on tiered storage for the topic (broker must enable it too)</td></tr><tr><td><code>local.retention.ms</code></td><td>-2 (same as retention)</td><td>How long tiered topics keep data on broker disk</td></tr><tr><td><code>replica.lag.time.max.ms</code></td><td>30000</td><td>How long a follower may fall behind before leaving the ISR</td></tr></tbody></table></div></div><div><h3>Create a durable topic</h3><div class="codebox"><pre><code># Kafka 4.x CLI (all tools take --bootstrap-server)
+bin/kafka-topics.sh --bootstrap-server kafka-1:9092 --create \
+  --topic orders --partitions 12 --replication-factor 3 \
+  --config min.insync.replicas=2 \
+  --config retention.ms=1209600000      # 14 days
+
+bin/kafka-topics.sh --bootstrap-server kafka-1:9092 --describe --topic orders
+# Topic: orders  Partition: 0  Leader: 1  Replicas: 1,2,3  Isr: 1,2,3
+
+# Partitions that have lost a replica, cluster-wide
+bin/kafka-topics.sh --bootstrap-server kafka-1:9092 --describe --under-replicated-partitions</code></pre></div></div><div><h3>A KRaft node configuration</h3><div class="codebox"><pre><code># server.properties for a combined test node; production uses
+# separate controller and broker nodes (process.roles=controller / broker)
+process.roles=broker,controller
+node.id=1
+controller.quorum.bootstrap.servers=ctl-1:9093,ctl-2:9093,ctl-3:9093
+listeners=PLAINTEXT://:9092,CONTROLLER://:9093
+controller.listener.names=CONTROLLER
+log.dirs=/var/lib/kafka/data
+
+# format storage once before first start
+bin/kafka-storage.sh format -t $(bin/kafka-storage.sh random-uuid) \
+  -c config/server.properties --standalone</code></pre></div></div><div><h3>ZooKeeper era vs KRaft</h3><div class="tbl"><table><thead><tr><th></th><th>ZooKeeper (Kafka ≤ 3.x)</th><th>KRaft (Kafka 3.3+, only option from 4.0)</th></tr></thead><tbody><tr><td>Metadata store</td><td>Separate ZooKeeper ensemble</td><td>Raft log inside Kafka (<code>__cluster_metadata</code>)</td></tr><tr><td>Systems to run and secure</td><td>Two</td><td>One</td></tr><tr><td>Controller failover</td><td>New controller reloads all metadata</td><td>Standby controllers already have the log</td></tr><tr><td>Metadata propagation</td><td>Full updates pushed by RPC</td><td>Brokers fetch incremental records</td></tr><tr><td>Partition limit, practical</td><td>Around 200,000 per cluster</td><td>Millions</td></tr></tbody></table></div></div><div><h3>Durability and sizing checklist</h3><ul><li>Replication factor 3, <code>min.insync.replicas=2</code>, producers on <code>acks=all</code> (the default).</li><li>Spread replicas across availability zones with <code>broker.rack</code>; let consumers read from the nearest replica (<code>client.rack</code>) to cut cross-zone traffic.</li><li>Choose partition counts for peak consumer parallelism and per-partition throughput (a partition comfortably handles a few MB/s); adding partitions later remaps keys.</li><li>Watch under-replicated partitions, offline partitions, ISR shrink rate and request latency.</li><li>Use three or five dedicated controller nodes in production.</li><li>Upgrading from 3.x on ZooKeeper: migrate to KRaft on 3.9 first, then upgrade to 4.x.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a></li><li><a href="https://kafka.apache.org/blog/2026/10/22/apache-kafka-4.4.0-release-announcement/">Apache Kafka 4.4.0 release announcement</a></li><li><a href="https://kafka.apache.org/blog/2026/05/22/apache-kafka-4.3.0-release-announcement/">Apache Kafka 4.3.0 release announcement</a></li><li><a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum">KIP-500: Replace ZooKeeper with a self-managed metadata quorum</a></li><li><a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-405%3A+Kafka+Tiered+Storage">KIP-405: Kafka tiered storage</a></li><li><a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-1150:+Diskless+Topics">KIP-1150: Diskless topics</a></li><li><a href="https://aiven.io/blog/kip-1150-accepted-and-the-road-ahead">Aiven: KIP-1150 accepted, and the road ahead (March 2026)</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Behaviour described for Apache Kafka 4.4; checked in December 2026. Sample names and values are marked. <a href="messaging.html#kafka">Messaging platforms: Kafka</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

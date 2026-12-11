@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messaging Platforms</title>
+<meta name="claude:search" content="An animated explainer series on messaging platforms: why services communicate through a broker, message queues with RabbitMQ, event streaming with Apache Kafka, and delivery guarantees such as at-least-once, idempotent consumers, the outbox and dead-letter queues. The Kafka chapter links to three deep dives on cluster internals, producers and consumers, and exactly-once, Streams and Connect. Includes a comparison of Kafka, RabbitMQ, Pulsar, NATS and cloud services.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:1100px;position:relative}
+.route::before{content:"";position:absolute;left:12.5%;right:12.5%;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+.morerow{display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 24px}
+.morerow .more{margin:0}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>Messaging platforms</h1>
+<p>A messaging platform lets services talk without waiting on each other: one side writes a message, a broker keeps it safe, and the other side reads it when it is ready. Four chapters: why that helps, classic queues, event streaming with Kafka, and the delivery guarantees every design has to face. At the end, a <a href="#choosing">table for choosing a platform</a>.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#msgwhy"><i>1</i><strong>Why messaging</strong><span>decoupling, fan-out</span></a></li><li><a href="#rabbit"><i>2</i><strong>Message queues</strong><span>RabbitMQ</span></a></li><li><a href="#kafka"><i>3</i><strong>Event streaming</strong><span>Apache Kafka</span></a></li><li><a href="#msgsem"><i>4</i><strong>Delivery guarantees</strong><span>duplicates, DLQs</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="msgwhy"><div class="wrap">
+<h2>1. Why messaging: from calls to events</h2>
+<p class="lede">When services call each other directly, they fail together and every change ripples outward. Putting a broker in between lets a service announce what happened and get on with its work.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="msgwhy"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The order service publishes one OrderPlaced event to a broker, which fans it out to payments, email and inventory; messages wait while email is down, and a new analytics consumer replays history."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Point-to-point</dt><dd>A queue: each message is handled by exactly one of the consumers reading it. Used for work and tasks.</dd><dt>Publish-subscribe</dt><dd>A topic: every subscriber gets its own copy. Used for events that several services care about.</dd><dt>Command vs event</dt><dd>A command asks for something (ChargeCard) and has one handler; an event states a fact (OrderPlaced) and may have any number of listeners.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="rabbit"><div class="wrap">
+<h2>2. Message queues: RabbitMQ</h2>
+<p class="lede">A queue holds messages until a consumer acknowledges them, then forgets them. RabbitMQ adds exchanges that route each message to the right queues by pattern. It is the classic choice for task queues, routing and request-reply.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="rabbit"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A producer publishes to a topic exchange, which copies the message to the billing and audit queues; two billing workers compete for messages and acknowledge them; a failing message is dead-lettered for an operator to replay."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Exchange and binding</dt><dd>Exchanges route; bindings connect exchanges to queues with a pattern. Producers never need to know which queues exist.</dd><dt>Quorum queue</dt><dd>A queue replicated with Raft across nodes. The recommended durable queue type in RabbitMQ 4.</dd><dt>Prefetch</dt><dd>How many unacknowledged messages a consumer may hold. Low values spread work fairly; high values increase throughput.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="kafka"><div class="wrap">
+<h2>3. Event streaming: Apache Kafka</h2>
+<p class="lede">Kafka is not a queue but a replicated, partitioned log. Records are kept for days or for ever, each consumer group tracks its own position, and any number of groups can read or replay the same data. That makes it the backbone for event-driven systems, change data capture and stream processing.</p>
+<div class="morerow"><a class="more" href="kafka-internals.html">Deep dive: inside the cluster (storage, replication, KRaft, tiered storage) →</a><a class="more" href="kafka-clients.html">Deep dive: producers, consumer groups and share groups →</a><a class="more" href="kafka-streaming.html">Deep dive: exactly-once, Streams, Connect and lag troubleshooting →</a></div>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="kafka"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A producer writes to the partition chosen by its key; the leader replicates to a follower and acknowledges with an offset; a consumer group splits the partitions and commits offsets; another group reads from the start; the KRaft controller promotes the follower when a broker fails."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Topic, partition, offset</dt><dd>A topic is a named stream, split into partitions; each record’s offset is its position in its partition.</dd><dt>Consumer group</dt><dd>Consumers sharing a group.id divide the partitions between them. Separate groups read independently.</dd><dt>Retention and compaction</dt><dd>Records are deleted by age or size, not by being read; compacted topics keep the latest record per key.</dd><dt>Share group</dt><dd>Since Kafka 4.2, queue-style consumption: many consumers per partition, with per-record acknowledgement.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="msgsem"><div class="wrap">
+<h2>4. Delivery guarantees and the patterns that make them real</h2>
+<p class="lede">Networks lose acknowledgements and processes crash halfway through. Every platform therefore delivers some messages twice; the reliable systems are the ones designed to make that harmless.</p>
+<a class="more" href="db-transactions.html">Related: the transactional outbox and sagas, in the database series →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="msgsem"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A producer retries after a lost acknowledgement and the broker drops the duplicate; a consumer records message IDs to ignore repeats; an outbox table feeds the producer; failing messages go to a dead-letter topic that operators alert on and replay."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>At-most-once</dt><dd>Never retried: messages may be lost, never duplicated. Fine for metrics you can afford to drop.</dd><dt>At-least-once</dt><dd>Retried until acknowledged: nothing is lost, duplicates happen. The usual default.</dd><dt>Exactly-once</dt><dd>Achievable inside Kafka with transactions. Across systems it means at-least-once delivery plus idempotent processing.</dd><dt>Ordering</dt><dd>Guaranteed only within a partition or a single queue, and only with one consumer at a time. Choose keys so related events share one.</dd></dl></div></div>
+</div></section>
+
+<section class="band ref" id="choosing"><div class="wrap">
+<h2>Choosing a platform</h2>
+<p>Most organisations end up with a log for events and analytics plus something queue-shaped for tasks. Kafka’s share groups now cover simple work queues too.</p>
+<div class="refgrid">
+<div class="wide"><h3>Platforms compared</h3><div class="tbl"><table><thead><tr><th>Platform</th><th>Model</th><th>After a message is read</th><th>Ordering</th><th>Best at</th></tr></thead><tbody>
+<tr><td>Apache Kafka 4.x</td><td>Partitioned, replicated log (plus share groups for queues)</td><td>Kept until retention or compaction</td><td>Per partition</td><td>High-throughput event streams, CDC, stream processing, replay</td></tr>
+<tr><td>RabbitMQ 4.x</td><td>Exchanges routing to queues; streams for log-style use</td><td>Deleted on ack (queues); kept (streams)</td><td>Per queue</td><td>Task queues, flexible routing, request-reply, priorities</td></tr>
+<tr><td>Apache Pulsar</td><td>Log with brokers separate from storage (BookKeeper)</td><td>Kept per retention</td><td>Per partition or key</td><td>Multi-tenancy, geo-replication, queue and stream in one</td></tr>
+<tr><td>NATS JetStream</td><td>Lightweight subjects with optional persistence</td><td>Configurable</td><td>Per stream</td><td>Low latency, edge and IoT, request-reply</td></tr>
+<tr><td>Amazon SQS and SNS</td><td>Managed queue (SQS) and fan-out topics (SNS)</td><td>Deleted on delete; kept up to 14 days if unread</td><td>FIFO queues, per message group</td><td>Serverless AWS apps with no brokers to run</td></tr>
+<tr><td>Google Pub/Sub, Azure Service Bus and Event Hubs</td><td>Managed pub-sub and queues; Event Hubs speaks the Kafka protocol</td><td>Acked messages removed (Pub/Sub, Service Bus); kept per retention (Event Hubs)</td><td>Ordering keys and sessions</td><td>Cloud-native apps on those platforms</td></tr>
+</tbody></table></div></div>
+<div><h3>Choose a log (Kafka) when</h3><ul>
+<li>Several teams consume the same events in different ways.</li>
+<li>You need to replay history: rebuild a service, backfill a warehouse, fix a bug and reprocess.</li>
+<li>Throughput is high or growing, or you are doing change data capture or stream processing.</li>
+</ul></div>
+<div><h3>Choose a queue when</h3><ul>
+<li>Each message is a job that one worker should do once.</li>
+<li>You need routing by pattern, priorities, per-message TTLs or delayed retries.</li>
+<li>Volumes are modest and you want the simplest operating model, or a fully managed one such as SQS.</li>
+</ul></div>
+<div><h3>Running Kafka yourself or not</h3><ul>
+<li>Managed Kafka: Confluent Cloud, Amazon MSK, Aiven, Azure Event Hubs (Kafka API), and Kafka-compatible engines such as Redpanda and WarpStream.</li>
+<li>On Kubernetes: the Strimzi operator is the common open-source route.</li>
+<li>Self-managed means owning upgrades, partition rebalancing, capacity and on-call.</li>
+</ul></div>
+<div><h3>Design checklist</h3><ul>
+<li>Pick message keys for ordering and even load.</li>
+<li>Make every consumer idempotent.</li>
+<li>Publish through an outbox when a database change and an event must agree.</li>
+<li>Version schemas with a registry; never break consumers.</li>
+<li>Have a dead-letter path, and alert on it and on consumer lag.</li>
+</ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a></li><li><a href="https://kafka.apache.org/blog/2026/10/22/apache-kafka-4.4.0-release-announcement/">Apache Kafka 4.4.0 release announcement</a></li><li><a href="https://kafka.apache.org/blog/2026/02/17/apache-kafka-4.2.0-release-announcement/">Apache Kafka 4.2.0 release announcement</a></li><li><a href="https://www.rabbitmq.com/docs">RabbitMQ documentation</a></li><li><a href="https://www.rabbitmq.com/docs/quorum-queues">RabbitMQ quorum queues</a></li><li><a href="https://pulsar.apache.org/docs/">Apache Pulsar documentation</a></li><li><a href="https://docs.nats.io/nats-concepts/jetstream">NATS JetStream</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html">Amazon SQS developer guide</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Versions checked in December 2026: Apache Kafka 4.4, RabbitMQ 4.x. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>
