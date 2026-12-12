@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encryption in Practice</title>
+<meta name="claude:search" content="Deep dive: encryption in practice. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="security.html#sccrypto">← Security: Encryption</a>
+<h1>Deep dive: encryption in practice</h1>
+<p>How to use authenticated encryption correctly (and the one mistake that breaks AES-GCM), how envelope encryption with a key management service protects data at scale, and how HMAC signatures prove a webhook really came from who it claims.</p>
+<nav class="pills" aria-label="On this page"><a href="#scaead">AES-GCM: key, nonce, associated data, tag</a><a href="#scenv">Envelope encryption with KMS</a><a href="#schmac">Integrity without encryption: HMAC-signed webhooks</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="scaead"><div class="wrap">
+<h2>AES-GCM: key, nonce, associated data, tag</h2>
+<p class="lede">Authenticated encryption keeps data secret and detects tampering, provided every nonce is unique.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="scaead"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Plaintext, a key from KMS, a fresh nonce and associated data go into AES-256-GCM, producing ciphertext and a tag; a modified ciphertext fails the tag check, and reusing a nonce breaks security."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="scenv"><div class="wrap">
+<h2>Envelope encryption with KMS</h2>
+<p class="lede">How S3, databases and your own services encrypt terabytes while the master key never leaves the hardware.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="scenv"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="The application asks KMS for a data key, encrypts locally, stores the ciphertext with the wrapped data key, later asks KMS to unwrap it, and KMS rotates key versions."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="schmac"><div class="wrap">
+<h2>Integrity without encryption: HMAC-signed webhooks</h2>
+<p class="lede">Proving a request came from your payment provider, unchanged and not replayed.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="schmac"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A payment provider signs the timestamp and body with HMAC-SHA256; the endpoint recomputes it over the raw body, compares in constant time, rejects a modified body and rejects old timestamps."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Python: AES-GCM and envelope encryption</h3><div class="codebox"><pre><code>import os, boto3
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+kms = boto3.client(&quot;kms&quot;)
+
+def encrypt(record_id: str, plaintext: bytes) -&gt; dict:
+    dk = kms.generate_data_key(KeyId=&quot;alias/orders-key&quot;, KeySpec=&quot;AES_256&quot;)
+    nonce = os.urandom(12)                                   # 96-bit, unique per message
+    ct = AESGCM(dk[&quot;Plaintext&quot;]).encrypt(nonce, plaintext, record_id.encode())  # AAD = record id
+    return {&quot;nonce&quot;: nonce, &quot;ct&quot;: ct, &quot;wrapped_key&quot;: dk[&quot;CiphertextBlob&quot;]}      # store all three
+
+def decrypt(record_id: str, blob: dict) -&gt; bytes:
+    key = kms.decrypt(CiphertextBlob=blob[&quot;wrapped_key&quot;])[&quot;Plaintext&quot;]
+    return AESGCM(key).decrypt(blob[&quot;nonce&quot;], blob[&quot;ct&quot;], record_id.encode())   # raises if tampered</code></pre></div></div><div><h3>Verifying a webhook (Java)</h3><div class="codebox"><pre><code>// header: Signature: t=1765472400,v1=5f8a…
+boolean valid(String header, byte[] rawBody, byte[] secret) throws Exception {
+  Map&lt;String,String&gt; p = Arrays.stream(header.split(&quot;,&quot;))
+      .map(kv -&gt; kv.split(&quot;=&quot;, 2)).collect(Collectors.toMap(a -&gt; a[0], a -&gt; a[1]));
+  long t = Long.parseLong(p.get(&quot;t&quot;));
+  if (Math.abs(Instant.now().getEpochSecond() - t) &gt; 300) return false;   // replay window
+  Mac mac = Mac.getInstance(&quot;HmacSHA256&quot;);
+  mac.init(new SecretKeySpec(secret, &quot;HmacSHA256&quot;));
+  mac.update((t + &quot;.&quot;).getBytes(StandardCharsets.UTF_8));
+  byte[] expected = mac.doFinal(rawBody);                                 // raw bytes, not re-serialized JSON
+  return MessageDigest.isEqual(expected, HexFormat.of().parseHex(p.get(&quot;v1&quot;)));  // constant time
+}</code></pre></div></div><div><h3>Where each key type lives</h3><div class="tbl"><table><thead><tr><th>Key</th><th>Where it lives</th><th>Lifetime</th></tr></thead><tbody><tr><td>KMS key (KEK)</td><td>Cloud KMS or HSM; never exported</td><td>Years, rotated yearly</td></tr><tr><td>Data key (DEK)</td><td>Wrapped next to the data; plaintext only in memory</td><td>Per object or per batch</td></tr><tr><td>TLS private key</td><td>On the server, or in an HSM / cloud certificate manager</td><td>Months (certificate lifetime)</td></tr><tr><td>Signing key (JWT, releases)</td><td>KMS or HSM; publish the public key (JWKS)</td><td>Rotated with overlap</td></tr><tr><td>HMAC shared secret</td><td>Secrets manager on both sides</td><td>Rotate with two valid secrets during overlap</td></tr><tr><td>Password hash salt</td><td>In the hash string itself</td><td>Per password</td></tr></tbody></table></div></div><div><h3>Post-quantum: what to do now</h3><ul><li>Store-now-decrypt-later is the near-term risk: data recorded today could be decrypted by a future quantum computer.</li><li>Key exchange is moving first: TLS with hybrid X25519MLKEM768 is already the default in major browsers, CDNs and OpenSSL 3.5+.</li><li>Symmetric crypto is fine: AES-256 and SHA-256/384 remain secure.</li><li>Signatures (ML-DSA, SLH-DSA) are standardized (FIPS 204, 205) but certificate ecosystems are still moving; inventory where you use RSA and ECDSA so you can swap later (crypto agility).</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://csrc.nist.gov/pubs/sp/800/38/d/final">NIST SP 800-38D: GCM mode</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/kms-cryptography.html#enveloping">AWS KMS: Envelope encryption</a></li><li><a href="https://developers.google.com/tink">Google Tink: cryptographic library</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc2104">RFC 2104: HMAC</a></li><li><a href="https://docs.stripe.com/webhooks#verify-events">Stripe: Verify webhook signatures</a></li><li><a href="https://csrc.nist.gov/projects/post-quantum-cryptography">NIST: FIPS 203 (ML-KEM) and FIPS 204 (ML-DSA)</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Versions and recommendations checked in December 2026; account numbers and names are samples. <a href="security.html#sccrypto">Security: Encryption</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>

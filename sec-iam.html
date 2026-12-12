@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud IAM</title>
+<meta name="claude:search" content="Deep dive: cloud IAM in practice. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="security.html#sciam">← Security: Cloud IAM</a>
+<h1>Deep dive: cloud IAM in practice</h1>
+<p>How one account safely lets another use its resources, how workloads and CI pipelines get cloud permissions without any stored keys, and a repeatable process for reaching least privilege. Examples use AWS; Azure and Google Cloud equivalents are in the reference.</p>
+<nav class="pills" aria-label="On this page"><a href="#iamcross">Cross-account roles</a><a href="#iamwork">Workload identity: no keys at all</a><a href="#iamlp">Getting to least privilege</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="iamcross"><div class="wrap">
+<h2>Cross-account roles</h2>
+<p class="lede">Two accounts, two policies, and a defence against the confused-deputy problem.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="iamcross"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A reporting service in account A asks STS to assume a role in account B, the trust policy allows it, temporary credentials for account B are returned and used on S3, and a vendor uses an external ID."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="iamwork"><div class="wrap">
+<h2>Workload identity: no keys at all</h2>
+<p class="lede">Pods, CI jobs and other clouds exchange identities they already have for temporary credentials.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="iamwork"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A pod’s service account is associated with an IAM role through the Pod Identity agent, STS issues credentials scoped to the orders table, other pods get nothing, and a GitHub Actions job federates with OIDC."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="iamlp"><div class="wrap">
+<h2>Getting to least privilege</h2>
+<p class="lede">Observe, generate, tighten, guard, and keep pruning.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="iamlp"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A new service starts with a broad policy in a sandbox, CloudTrail records its calls, Access Analyzer generates and validates a tight policy, SCPs add organization guardrails, and unused access is removed."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>A tight identity policy and a trust policy</h3><div class="codebox"><pre><code>// identity policy on role orders-app
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [{
+    &quot;Effect&quot;: &quot;Allow&quot;,
+    &quot;Action&quot;: [&quot;dynamodb:GetItem&quot;, &quot;dynamodb:PutItem&quot;, &quot;dynamodb:Query&quot;],
+    &quot;Resource&quot;: &quot;arn:aws:dynamodb:us-east-1:123456789012:table/orders&quot;,
+    &quot;Condition&quot;: { &quot;StringEquals&quot;: { &quot;aws:RequestedRegion&quot;: &quot;us-east-1&quot; } }
+  }]
+}
+
+// trust policy on role report-reader in account B (222233334444)
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [{
+    &quot;Effect&quot;: &quot;Allow&quot;,
+    &quot;Principal&quot;: { &quot;AWS&quot;: &quot;arn:aws:iam::111122223333:role/reporting-service&quot; },
+    &quot;Action&quot;: &quot;sts:AssumeRole&quot;,
+    &quot;Condition&quot;: { &quot;StringEquals&quot;: { &quot;sts:ExternalId&quot;: &quot;c7f1…&quot; } }
+  }]
+}</code></pre></div></div><div><h3>The same ideas in three clouds</h3><div class="tbl"><table><thead><tr><th>Concept</th><th>AWS</th><th>Azure</th><th>Google Cloud</th></tr></thead><tbody><tr><td>Workload identity</td><td>IAM role</td><td>Managed identity</td><td>Service account</td></tr><tr><td>Permission set</td><td>Policy (JSON)</td><td>Role definition</td><td>Role (predefined or custom)</td></tr><tr><td>Grant</td><td>Attach policy to role</td><td>Role assignment at a scope</td><td>IAM binding on a resource</td></tr><tr><td>Org guardrails</td><td>SCPs, RCPs</td><td>Azure Policy, management groups</td><td>Organization policies, deny policies</td></tr><tr><td>Federation</td><td>AssumeRoleWithWebIdentity</td><td>Workload identity federation</td><td>Workload identity federation</td></tr><tr><td>Audit</td><td>CloudTrail</td><td>Activity log</td><td>Cloud Audit Logs</td></tr></tbody></table></div></div><div><h3>Evaluation order (AWS, one account)</h3><ul><li>Explicit Deny in any policy: denied. Nothing overrides it.</li><li>SCPs / RCPs from the organization must allow it.</li><li>A resource-based policy can allow it on its own (same account).</li><li>Otherwise the identity policy must allow it, within any permission boundary and session policy.</li><li>No matching Allow: implicitly denied.</li></ul></div><div><h3>Common mistakes</h3><ul><li>Long-lived access keys for workloads or CI. Use roles and OIDC.</li><li><code>"Action": "*"</code> or <code>"Resource": "*"</code> in production policies.</li><li>Trust policies that trust a whole account root when one role would do.</li><li>Wildcard <code>sts:AssumeRole</code> or <code>iam:PassRole</code>: both are privilege-escalation paths.</li><li>No MFA and no alerting on root account use.</li><li>Never reviewing unused roles and permissions.</li></ul></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">AWS: Policy evaluation logic</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html">AWS: Cross-account access and the confused deputy problem</a></li><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">AWS: EKS Pod Identity</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html">AWS: IAM Access Analyzer policy generation</a></li><li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/overview">Microsoft: Azure RBAC overview</a></li><li><a href="https://cloud.google.com/iam/docs/overview">Google Cloud: IAM overview</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Versions and recommendations checked in December 2026; account numbers and names are samples. <a href="security.html#sciam">Security: Cloud IAM</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>

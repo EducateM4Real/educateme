@@ -2426,5 +2426,262 @@ httprt:{
  {ph:'gRPC: service-to-service RPC'},
  {a:'client',b:'grpc',m:'POST /inventory.Stock/Reserve',h:'RPC over HTTP/2',p:'Methods are defined in Protocol Buffers; messages are compact binary. gRPC supports streaming both ways, deadlines and its own status codes. Browsers need gRPC-Web or a proxy.'},
  {a:'grpc',b:'client',m:'grpc-status: 0 (OK)',h:'Its own status codes',p:'The HTTP status is 200 even for failures; the outcome is in the grpc-status trailer (NOT_FOUND, DEADLINE_EXCEEDED, UNAVAILABLE and so on).'}
+ ]},
+sccrypto:{
+ nodes:{sess:{x:220,y:44,w:170,h:62,t:'Session key',s:'random 256 bits'},keys:{x:470,y:44,w:200,h:62,t:'Bob’s key pair',s:'public and private'},alice:{x:8,y:190,w:150,h:62,t:'Alice',s:'the sender'},ct:{x:220,y:190,w:170,h:62,t:'Encrypted message',s:'ciphertext + wrapped key'},bob:{x:470,y:190,w:200,h:62,t:'Bob',s:'the recipient'},sig:{x:220,y:330,w:170,h:62,t:'Signature',s:'hash, signed'}},
+ steps:[
+ {ph:'Encrypting: hybrid encryption'},
+ {a:'alice',b:'sess',m:'generate a random key',h:'A symmetric key',p:'Symmetric ciphers such as AES use one key to encrypt and decrypt. They are fast enough for gigabytes, but both sides need the same key.'},
+ {a:'sess',b:'ct',m:'AES-256-GCM(message)',h:'Encrypt the data',p:'AES-GCM encrypts and authenticates at once: any change to the ciphertext is detected on decryption.'},
+ {a:'keys',b:'ct',m:'wrap the key with Bob’s public key',h:'Asymmetric: share the key safely',p:'Asymmetric cryptography uses a key pair. Anyone can encrypt with the public key; only the private key can decrypt. It is slow, so it protects only the small session key. TLS does the same job with key agreement (ECDHE) instead of wrapping.'},
+ {a:'ct',b:'bob',m:'ciphertext + wrapped key',h:'Send both',p:'Anyone can see the package; only Bob can open it.'},
+ {a:'bob',b:'keys',m:'unwrap with the private key',h:'Bob opens it',p:'Bob’s private key recovers the session key, which decrypts the message.'},
+ {ph:'Signing: who wrote it, and was it changed?'},
+ {a:'alice',b:'sig',m:'sign SHA-256(message)',h:'Hash, then sign',p:'A hash is a fixed-size fingerprint: change one bit of the input and it changes completely, and it cannot be reversed. Alice signs the hash with her own private key.'},
+ {a:'sig',b:'bob',m:'verify with Alice’s public key',h:'Anyone can verify',p:'A valid signature proves the message came from Alice’s key and was not altered. Encryption gives confidentiality; signatures give integrity and authenticity. Passwords need deliberately slow hashes such as Argon2, covered in the Auth series.'}
+ ]},
+scpki:{
+ nodes:{admin:{x:8,y:44,w:150,h:62,t:'You',s:'on the server'},key:{x:220,y:44,w:170,h:62,t:'Private key',s:'server.key, stays here'},csr:{x:470,y:44,w:200,h:62,t:'CSR',s:'public key + names'},server:{x:8,y:190,w:150,h:62,t:'Web server',s:'key + full chain'},cert:{x:220,y:190,w:170,h:62,t:'Certificate',s:'server.crt + chain'},ca:{x:470,y:190,w:200,h:62,t:'Certificate authority',s:'public or internal'},client:{x:8,y:330,w:150,h:62,t:'Client',s:'has a trust store'}},
+ steps:[
+ {ph:'Getting a certificate'},
+ {a:'admin',b:'key',m:'openssl genpkey -algorithm EC',h:'Create a key pair',p:'The private key is generated where it will be used and never leaves that machine (or its hardware security module).'},
+ {a:'key',b:'csr',m:'openssl req -new',h:'A certificate signing request',p:'The CSR holds the public key and the names to certify (the subjectAltName), signed with the private key to prove you hold it.'},
+ {a:'csr',b:'ca',m:'submit: ACME or a portal',h:'The CA checks the request',p:'A public CA checks you control the domain; an internal CA checks its own rules, such as which teams may request which names.'},
+ {a:'ca',b:'cert',m:'signed leaf + intermediate',h:'Issued',p:'The certificate binds the names to the public key, signed by the CA. It is public information; only the key is secret.'},
+ {a:'cert',b:'server',m:'install key + full chain',h:'Install',p:'The server needs its private key and the full chain: its own certificate followed by the intermediate.'},
+ {ph:'Being trusted'},
+ {a:'server',b:'client',m:'leaf + intermediate in TLS',h:'Presented in every handshake',p:'The client receives the chain when it connects.'},
+ {a:'client',b:'ca',m:'chain ends at a trusted root?',h:'Verified against the trust store',p:'The client checks each signature up to a root it already trusts, plus names and dates. For an internal CA, its root has to be distributed to every client. The TLS deep dive in the protocols series follows the browser’s side.'}
+ ]},
+scsecrets:{
+ nodes:{k8s:{x:8,y:44,w:150,h:62,t:'Kubernetes',s:'service account token'},audit:{x:470,y:44,w:200,h:62,t:'Audit log',s:'who read what, when'},app:{x:8,y:190,w:150,h:62,t:'App pod',s:'no secrets in the image'},vault:{x:220,y:190,w:170,h:62,t:'Vault or OpenBao',s:'or a cloud secrets manager'},db:{x:470,y:190,w:200,h:62,t:'PostgreSQL',s:'short-lived users'},git:{x:8,y:330,w:150,h:62,t:'Git repository',s:'a committed .env?'},scan:{x:220,y:330,w:170,h:62,t:'Secret scanning',s:'push protection'}},
+ steps:[
+ {ph:'Secret zero: start from an identity'},
+ {a:'k8s',b:'app',m:'signed service-account token',h:'An identity, not a password',p:'The platform gives the pod a short-lived, signed token. That is its identity, so nothing secret has to be baked into the image, the YAML or environment variables.'},
+ {a:'app',b:'vault',m:'login with the Kubernetes token',h:'Authenticate to the secrets manager',p:'Vault verifies the token with the Kubernetes API and maps the service account to a policy. On AWS an IAM role plays the same part.'},
+ {ph:'Dynamic secrets'},
+ {a:'vault',b:'db',m:'CREATE ROLE v-app-8f2k VALID UNTIL +1h',h:'Credentials made on demand',p:'Instead of one shared password, the database secrets engine creates a unique user for this instance, with a lease.'},
+ {a:'vault',b:'app',m:'username + password, lease 1 h',h:'Short-lived by design',p:'The app connects with them and renews the lease while it runs.'},
+ {a:'vault',b:'audit',m:'read database/creds/orders',h:'Every access is audited',p:'Who asked for which secret, from where, is logged, which is impossible with a password in a config file.'},
+ {a:'vault',b:'db',m:'lease ended: DROP ROLE',h:'Revocation is automatic',p:'When the lease runs out or the pod goes away, the user is removed. A leaked credential is useless within the hour.'},
+ {ph:'Keeping secrets out of code'},
+ {a:'git',b:'scan',m:'AWS_SECRET_ACCESS_KEY=…',mark:{git:'bad'},h:'The most common leak',p:'Push protection and scanners (GitHub secret scanning, gitleaks, TruffleHog) block or flag commits containing keys. If one leaks, revoke and rotate it first: rewriting Git history afterwards does not un-leak it.'}
+ ]},
+sciam:{
+ nodes:{sts:{x:220,y:44,w:170,h:62,t:'STS',s:'temporary credentials'},scp:{x:470,y:44,w:200,h:62,t:'Organization SCP',s:'account guardrails'},app:{x:8,y:190,w:150,h:62,t:'Lambda function',s:'role: orders-app'},iam:{x:220,y:190,w:170,h:62,t:'Policy evaluation',s:'every single request'},s3:{x:470,y:190,w:200,h:62,t:'S3 bucket',s:'orders-archive'},trail:{x:8,y:330,w:150,h:62,t:'CloudTrail',s:'logs every call'},bp:{x:470,y:330,w:200,h:62,t:'Bucket policy',s:'resource-based'}},
+ steps:[
+ {ph:'Who is calling?'},
+ {a:'app',b:'sts',m:'AssumeRole (built in)',h:'Roles, not access keys',p:'Workloads run as a role and receive temporary credentials that expire within hours. There are no long-lived keys to store, leak or rotate.'},
+ {a:'sts',b:'app',m:'key + secret + session token',h:'Short-lived credentials',p:'The SDK refreshes them automatically.'},
+ {ph:'Is this request allowed?'},
+ {a:'app',b:'iam',m:'s3:GetObject orders-archive/2026/…',h:'Every call is signed and evaluated',p:'Each API request is signed (SigV4) and evaluated against every policy that applies to this principal, action and resource, every time.'},
+ {a:'iam',b:'scp',m:'within the SCP?',h:'Guardrails first',p:'Service control policies set the maximum for a whole account; they never grant anything, only limit. Permission boundaries do the same for one role.'},
+ {a:'iam',b:'bp',m:'resource policy?',h:'Identity and resource policies',p:'An Allow can come from the role’s identity policy or from the bucket’s own policy. Access from another account needs both sides to agree.'},
+ {a:'iam',b:'s3',m:'Allow',h:'Default deny, explicit deny wins',p:'Without an Allow the answer is no, and an explicit Deny anywhere beats every Allow. Conditions (source VPC endpoint, organization ID, MFA, tags) narrow permissions further.'},
+ {ph:'Keeping it tight'},
+ {a:'app',b:'trail',m:'call recorded',h:'Audit and right-size',p:'CloudTrail records who did what. IAM Access Analyzer finds public or cross-account access and unused permissions, so policies can shrink to least privilege. Azure and Google Cloud follow the same pattern with RBAC role assignments and IAM bindings.'}
+ ]},
+scad:{
+ nodes:{dc:{x:220,y:44,w:170,h:62,t:'Domain controller',s:'KDC + LDAP'},ldap:{x:470,y:44,w:200,h:62,t:'AD database',s:'users, groups, policies'},user:{x:8,y:190,w:150,h:62,t:'Alice’s laptop',s:'domain-joined'},svc:{x:470,y:190,w:200,h:62,t:'File server',s:'SPN cifs/files01'},gpo:{x:8,y:330,w:150,h:62,t:'Group Policy',s:'settings for machines'},entra:{x:220,y:330,w:170,h:62,t:'Microsoft Entra ID',s:'cloud directory'}},
+ steps:[
+ {ph:'Signing in with Kerberos'},
+ {a:'user',b:'dc',m:'AS-REQ: timestamp encrypted with Alice’s key',h:'Prove the password once',p:'The laptop encrypts a timestamp with a key derived from Alice’s password. The domain controller, acting as the Key Distribution Center (KDC), checks it. The password itself never crosses the network.'},
+ {a:'dc',b:'ldap',m:'look up alice and her groups',h:'Active Directory is the directory',p:'Users, computers, groups and Group Policy live in the AD database, replicated between domain controllers and queried over LDAP.'},
+ {a:'dc',b:'user',m:'TGT (ticket-granting ticket)',h:'A ticket for getting tickets',p:'Valid for about 10 hours and encrypted with the domain’s krbtgt key, so the laptop can present it but cannot read or alter it.'},
+ {ph:'Using a service'},
+ {a:'user',b:'dc',m:'TGS-REQ for cifs/files01',h:'Ask for a service ticket',p:'The laptop presents its TGT and names the service by its service principal name (SPN).'},
+ {a:'dc',b:'user',m:'service ticket for files01',h:'A ticket only the service can read',p:'It is encrypted with the file server’s own key and carries Alice’s group memberships.'},
+ {a:'user',b:'svc',m:'AP-REQ + ticket',h:'Single sign-on',p:'The file server decrypts the ticket with its key and trusts what it says, without contacting the domain controller. NTLM, the older fallback protocol, is being phased out: Microsoft plans to disable it by default in the next Windows Server release.'},
+ {ph:'Managing machines and the cloud'},
+ {a:'gpo',b:'user',m:'policies applied at start-up and logon',h:'Group Policy',p:'Group Policy Objects push security settings, software and scripts to domain-joined computers, by site, domain or organizational unit.'},
+ {a:'ldap',b:'entra',m:'Entra Connect sync',h:'Hybrid identity',p:'Most organizations synchronize AD users and groups to Microsoft Entra ID (formerly Azure AD) for Microsoft 365 and cloud apps, which sign in with OIDC and SAML rather than Kerberos.'}
+ ]},
+scaead:{
+ nodes:{pt:{x:8,y:44,w:150,h:62,t:'Plaintext',s:'card number'},ct:{x:470,y:44,w:200,h:62,t:'Ciphertext',s:'same length as plaintext'},key:{x:8,y:190,w:150,h:62,t:'Key',s:'256 bits'},gcm:{x:220,y:190,w:170,h:62,t:'AES-256-GCM',s:'encrypt + authenticate'},tag:{x:470,y:190,w:200,h:62,t:'Authentication tag',s:'128 bits'},nonce:{x:8,y:330,w:150,h:62,t:'Nonce',s:'96 bits, never reused'},aad:{x:220,y:330,w:170,h:62,t:'Associated data',s:'e.g. the record ID'}},
+ steps:[
+ {ph:'Encrypting one record'},
+ {a:'pt',b:'gcm',m:'4111 1111 1111 1111',h:'The data',p:'Authenticated encryption with associated data (AEAD) is the modern default: AES-GCM, or ChaCha20-Poly1305 where AES hardware is missing.'},
+ {a:'key',b:'gcm',m:'from KMS, never hard-coded',h:'The key',p:'Keys come from a key management service or vault, not from source code or config files.'},
+ {a:'nonce',b:'gcm',m:'fresh random 96 bits',h:'A unique nonce every time',p:'The nonce need not be secret but must never repeat with the same key. Store it next to the ciphertext.'},
+ {a:'aad',b:'gcm',m:'record_id=9817',h:'Associated data',p:'Data that is authenticated but not encrypted. Binding the record ID stops an attacker copying a valid ciphertext into another row.'},
+ {a:'gcm',b:'ct',m:'ciphertext',h:'The output',p:'Store nonce + ciphertext + tag together.'},
+ {a:'gcm',b:'tag',m:'tag',h:'The proof of integrity',p:'On decryption the tag is recomputed and compared.'},
+ {ph:'What goes wrong'},
+ {a:'tag',b:'gcm',m:'one byte changed: tag mismatch',mark:{ct:'bad'},h:'Tampering is detected',p:'Decryption fails and returns nothing. Never use the plaintext from a failed decryption, and never use unauthenticated modes such as ECB or bare CBC.'},
+ {a:'nonce',b:'gcm',m:'same nonce, same key, twice',mark:{nonce:'bad',ct:''},h:'Nonce reuse is catastrophic',p:'With GCM, two messages under the same key and nonce reveal their XOR and let an attacker forge tags. Use random nonces with a key-rotation limit, or a library that manages nonces (Tink, libsodium).'}
+ ]},
+scenv:{
+ nodes:{kms:{x:220,y:44,w:170,h:62,t:'KMS',s:'master key, in HSMs'},rot:{x:470,y:44,w:200,h:62,t:'Key versions',s:'rotated yearly'},dek:{x:220,y:190,w:170,h:62,t:'Data key',s:'in memory only'},app:{x:8,y:330,w:150,h:62,t:'Application',s:'orders service'},store:{x:470,y:330,w:200,h:62,t:'S3 or database',s:'data + wrapped key'}},
+ steps:[
+ {ph:'Encrypt'},
+ {a:'app',b:'kms',m:'GenerateDataKey(orders-key)',h:'Ask KMS for a data key',p:'The key encryption key (KEK) lives in KMS hardware and never leaves it. KMS returns a fresh data encryption key (DEK) twice: in plaintext, and encrypted under the KEK.'},
+ {a:'kms',b:'app',m:'DEK plain + DEK wrapped',h:'Two copies of one key',p:'The plaintext copy is for immediate use; the wrapped copy is for storage.'},
+ {a:'app',b:'dek',m:'AES-GCM, locally',h:'Encrypt locally, fast',p:'Bulk data never goes to KMS, only the 32-byte key does. Discard the plaintext DEK from memory afterwards.'},
+ {a:'dek',b:'store',m:'ciphertext + wrapped DEK',h:'Store them side by side',p:'The wrapped DEK is useless without KMS, so it can sit right next to the data.'},
+ {ph:'Decrypt'},
+ {a:'store',b:'app',m:'read ciphertext + wrapped DEK',h:'Read both back',p:'Nothing secret has been stored anywhere.'},
+ {a:'app',b:'kms',m:'Decrypt(wrapped DEK)',h:'Only KMS can unwrap',p:'Each unwrap is an API call checked by IAM and logged, so access to the data becomes access to a key you can audit and revoke. This is how S3, EBS and RDS encryption work underneath.'},
+ {ph:'Rotation and deletion'},
+ {a:'kms',b:'rot',m:'new key version',h:'Rotate without re-encrypting',p:'KMS keeps old versions to unwrap old DEKs while new DEKs use the new version. Deleting a KEK makes every DEK under it, and so all that data, unreadable: crypto-shredding.'}
+ ]},
+schmac:{
+ nodes:{secret:{x:220,y:44,w:170,h:62,t:'Shared secret',s:'from the dashboard'},sender:{x:8,y:190,w:150,h:62,t:'Payment provider',s:'sends webhooks'},req:{x:220,y:190,w:170,h:62,t:'Webhook request',s:'body + signature header'},recv:{x:470,y:190,w:200,h:62,t:'Your endpoint',s:'/webhooks/payments'},attacker:{x:220,y:330,w:170,h:62,t:'Attacker',s:'forges or replays'},ts:{x:470,y:330,w:200,h:62,t:'Timestamp check',s:'reject if older than 5 min'}},
+ steps:[
+ {ph:'Signing'},
+ {a:'sender',b:'req',m:'HMAC-SHA256(secret, t + body)',h:'A MAC over the exact bytes',p:'An HMAC is a keyed hash: only someone with the secret can produce it. Including a timestamp in the signed data makes old messages detectable.'},
+ {a:'req',b:'recv',m:'POST + Signature: t=…, v1=…',h:'Sent with the request',p:'The body travels unencrypted inside TLS; the signature proves who sent it.'},
+ {ph:'Verifying'},
+ {a:'recv',b:'secret',m:'recompute with the same secret',h:'Recompute over the raw body',p:'Use the raw bytes as received, before any JSON parsing or re-serialization, or the signature will not match.'},
+ {a:'recv',b:'req',m:'compare in constant time',h:'Constant-time comparison',p:'Compare with a constant-time function (hmac.compare_digest, MessageDigest.isEqual), so response timing reveals nothing about the correct value.'},
+ {a:'attacker',b:'recv',m:'modified amount',mark:{attacker:'bad'},h:'Forgeries fail',p:'Without the secret an attacker cannot produce a valid MAC for a changed body.'},
+ {a:'recv',b:'ts',m:'a valid but old request?',h:'Stop replays',p:'Reject timestamps older than a few minutes, and keep event IDs to ignore duplicates. HMAC needs a shared secret; when many parties must verify without being able to sign (JWTs from an identity provider, software releases), use asymmetric signatures instead.'}
+ ]},
+pkiint:{
+ nodes:{root:{x:8,y:44,w:150,h:62,t:'Root CA',s:'offline, 20 years'},inter:{x:220,y:44,w:170,h:62,t:'Intermediate CA',s:'online, 5 years'},leaf:{x:470,y:44,w:200,h:62,t:'Leaf certificates',s:'servers, 30–90 days'},trust:{x:8,y:190,w:150,h:62,t:'Trust stores',s:'every client'},crl:{x:220,y:190,w:170,h:62,t:'Revocation',s:'CRL or OCSP'},acme:{x:470,y:190,w:200,h:62,t:'cert-manager / ACME',s:'automated renewal'},bad:{x:220,y:330,w:170,h:62,t:'Compromised key',s:'server 7'}},
+ init:{bad:'off'},
+ steps:[
+ {ph:'Building the hierarchy'},
+ {a:'root',b:'inter',m:'sign the intermediate',h:'The root signs only intermediates',p:'The root key is generated and kept offline (an air-gapped machine or an HSM in a safe) and is used only every few years.'},
+ {a:'root',b:'trust',m:'distribute the root certificate',h:'Trust is installed, not negotiated',p:'Every client that must trust internal services needs the root: via MDM, Group Policy, base images, or a Java trust store.'},
+ {a:'inter',b:'leaf',m:'sign server certificates',h:'The intermediate does the daily work',p:'It is online and automated. If it is ever compromised, the root revokes it and signs a new one, and clients need no changes.'},
+ {a:'acme',b:'leaf',m:'renew at two-thirds of the lifetime',h:'Short lifetimes, automated',p:'Internal CAs (step-ca, Vault/OpenBao PKI, AWS Private CA, AD Certificate Services) can issue through ACME or Kubernetes cert-manager, so short lifetimes cost nothing.'},
+ {ph:'When a key leaks'},
+ {a:'bad',b:'crl',m:'revoke serial 3F:9A:…',mark:{bad:'bad'},h:'Revoke',p:'The CA publishes the serial number in its revocation list. Clients must actually check revocation, which many internal clients do not.'},
+ {a:'crl',b:'inter',m:'signed CRL, published hourly',h:'Short lifetimes are the real revocation',p:'Because revocation checking is unreliable, short-lived certificates limit the damage of a leaked key to days.'}
+ ]},
+pkiformats:{
+ nodes:{pem:{x:8,y:44,w:150,h:62,t:'PEM',s:'BEGIN …, base64 text'},der:{x:220,y:44,w:170,h:62,t:'DER',s:'the same, binary'},p12:{x:470,y:44,w:200,h:62,t:'PKCS#12 (.pfx/.p12)',s:'key + chain, password'},nginx:{x:8,y:190,w:150,h:62,t:'nginx / Apache',s:'PEM key + fullchain'},ossl:{x:220,y:190,w:170,h:62,t:'openssl',s:'converts between them'},jks:{x:470,y:190,w:200,h:62,t:'Java keystore',s:'PKCS12 by default'},win:{x:470,y:330,w:200,h:62,t:'Windows / IIS',s:'certificate store'}},
+ steps:[
+ {ph:'Same certificate, different wrappers'},
+ {a:'pem',b:'nginx',m:'ssl_certificate fullchain.pem',h:'PEM: the Linux default',p:'Base64 text between BEGIN and END lines. One file can hold several certificates (a chain); the key usually sits in its own file.'},
+ {a:'pem',b:'ossl',m:'openssl x509 -in cert.pem',h:'openssl reads and converts',p:'Inspect, convert and verify any of these formats.'},
+ {a:'ossl',b:'der',m:'x509 -outform der',h:'DER: binary',p:'The same certificate without the base64 armour, common on Windows and in Java code.'},
+ {a:'ossl',b:'p12',m:'pkcs12 -export -inkey key.pem',h:'PKCS#12: everything in one file',p:'Key, certificate and chain in one password-protected file: the format to move an identity between systems.'},
+ {a:'p12',b:'jks',m:'keytool -importkeystore',h:'Java',p:'Since Java 9 the default keystore type is PKCS12, so a .p12 can often be used directly. A separate trust store holds CAs to trust.'},
+ {a:'ossl',b:'win',m:'Import-PfxCertificate',h:'Windows and IIS',p:'Windows imports .pfx files into its certificate store, which IIS and .NET use. Keys can be marked non-exportable.'}
+ ]},
+pkidebug:{
+ nodes:{exp:{x:220,y:44,w:170,h:62,t:'Expired?',s:'openssl x509 -dates'},name:{x:470,y:44,w:200,h:62,t:'Name mismatch?',s:'check subjectAltName'},client:{x:8,y:190,w:150,h:62,t:'openssl s_client',s:'your terminal'},server:{x:470,y:190,w:200,h:62,t:'api.internal:443',s:'failing handshakes'},chain:{x:220,y:330,w:170,h:62,t:'Incomplete chain?',s:'verify error 20'},trust:{x:470,y:330,w:200,h:62,t:'Unknown CA?',s:'private root missing'}},
+ steps:[
+ {ph:'Reproduce the error'},
+ {a:'client',b:'server',m:'s_client -connect … -servername …',h:'Connect the way the client does',p:'Always pass -servername: without SNI the server may present a different, default certificate.'},
+ {a:'server',b:'client',m:'certificate chain + verify result',h:'Read the verify line',p:'Each certificate in the chain is printed (with -showcerts), followed by “Verify return code”. 0 means OK.'},
+ {ph:'The usual suspects'},
+ {a:'client',b:'chain',m:'20: unable to get local issuer certificate',mark:{chain:'warn'},h:'The intermediate is missing',p:'The server sends only its own certificate. Browsers often hide this by caching intermediates; curl, Java and Python fail. Fix: serve the full chain.'},
+ {a:'client',b:'exp',m:'notAfter in the past',h:'Expired',p:'The most common certificate outage. Monitor expiry dates and automate renewal; also check the clock on the client.'},
+ {a:'client',b:'name',m:'hostname not in SAN',h:'Name mismatch',p:'Clients match only subjectAltName; the Common Name is ignored. Wildcards cover one label: *.example.com does not cover a.b.example.com.'},
+ {a:'client',b:'trust',m:'19: self-signed certificate in chain',h:'The root is not trusted',p:'The client lacks your private root. Add it to that client’s trust store (the OS store, the JVM’s cacerts, or the language’s CA bundle), never turn verification off.'}
+ ]},
+secvault:{
+ nodes:{ops:{x:8,y:44,w:150,h:62,t:'Operators',s:'or auto-unseal'},kms:{x:220,y:44,w:170,h:62,t:'Cloud KMS / HSM',s:'protects the root key'},kv:{x:470,y:44,w:200,h:62,t:'KV v2',s:'static secrets, versioned'},auth:{x:8,y:190,w:150,h:62,t:'Auth methods',s:'K8s, AWS, OIDC'},core:{x:220,y:190,w:170,h:62,t:'Vault core',s:'sealed at start'},db:{x:470,y:190,w:200,h:62,t:'Database engine',s:'dynamic credentials'},pol:{x:8,y:330,w:150,h:62,t:'Policies',s:'path-based rules'},transit:{x:220,y:330,w:170,h:62,t:'Audit devices',s:'every request logged'},pki:{x:470,y:330,w:200,h:62,t:'PKI and Transit',s:'certificates, encryption'}},
+ init:{core:'warn'},
+ steps:[
+ {ph:'Unsealing'},
+ {a:'kms',b:'core',m:'unwrap the root key',mark:{core:''},h:'Start sealed',p:'Storage is encrypted and Vault starts sealed, unable to read it. The root key is unwrapped by a cloud KMS or HSM (auto-unseal) or by operators entering several of their key shares (Shamir’s secret sharing).'},
+ {ph:'Every request'},
+ {a:'auth',b:'core',m:'login: Kubernetes JWT → token',h:'Authenticate',p:'An auth method verifies an external identity and issues a Vault token with policies attached and a time to live.'},
+ {a:'pol',b:'core',m:'path "database/creds/orders" { read }',h:'Authorize by path',p:'Policies grant capabilities (read, create, update, list) on paths. Everything else is denied.'},
+ {a:'core',b:'transit',m:'request + response, HMAC-ed',h:'Audit',p:'Audit devices log every request; secret values are hashed in the log. If no audit device can write, Vault refuses requests.'},
+ {ph:'Secrets engines'},
+ {a:'core',b:'kv',m:'read secret/orders/stripe',h:'Static secrets',p:'Key-value secrets with versions and soft delete: API keys for third parties that cannot be made dynamic.'},
+ {a:'core',b:'db',m:'issue a 1-hour database user',h:'Dynamic secrets',p:'Credentials created per request and revoked when their lease ends: databases, cloud IAM, SSH certificates.'},
+ {a:'core',b:'pki',m:'issue a cert / encrypt this',h:'Certificates and encryption as a service',p:'The PKI engine is an internal CA; Transit encrypts and signs data with keys that never leave Vault. HashiCorp Vault is now an IBM product under the Business Source License; OpenBao is the open-source (MPL), Linux Foundation fork with the same API.'}
+ ]},
+secrotate:{
+ nodes:{rot:{x:8,y:44,w:150,h:62,t:'Rotation function',s:'runs every 30 days'},db:{x:470,y:44,w:200,h:62,t:'Database',s:'user orders_app'},sm:{x:220,y:190,w:170,h:62,t:'Secrets Manager',s:'CURRENT and PENDING'},apps:{x:8,y:330,w:150,h:62,t:'App instances',s:'cache for 5 minutes'},alarm:{x:470,y:330,w:200,h:62,t:'Alarm',s:'rotation failed'}},
+ steps:[
+ {ph:'Rotating a password without downtime'},
+ {a:'rot',b:'sm',m:'createSecret: new value as PENDING',h:'1. Create',p:'A new password is generated and stored as the pending version; apps still use the current one.'},
+ {a:'rot',b:'db',m:'setSecret: ALTER USER … PASSWORD',h:'2. Set',p:'The database is changed to accept the new password. For zero downtime, alternate between two users (orders_app_a, orders_app_b) so the old password keeps working until every app has moved.'},
+ {a:'rot',b:'db',m:'testSecret: connect with PENDING',h:'3. Test',p:'Prove the new credential works before anyone depends on it.'},
+ {a:'rot',b:'sm',m:'finishSecret: PENDING becomes CURRENT',h:'4. Finish',p:'Now the new value is what apps receive.'},
+ {ph:'Apps pick it up'},
+ {a:'apps',b:'sm',m:'GetSecretValue (cache expired)',h:'Fetch at runtime, cache briefly',p:'Apps read secrets at runtime through a caching client and retry once with a fresh value on an authentication error. Secrets baked into environment variables at deploy time never rotate.'},
+ {a:'sm',b:'alarm',m:'rotation failed',mark:{alarm:'warn'},h:'Watch the rotations',p:'A failed rotation leaves the pending version unused; alert on it. Rotation that nobody has tested is a future outage.'}
+ ]},
+secleak:{
+ nodes:{dev:{x:8,y:44,w:150,h:62,t:'Developer',s:'git push'},gh:{x:220,y:44,w:170,h:62,t:'Public repository',s:'key in a config file'},bots:{x:470,y:44,w:200,h:62,t:'Scanner bots',s:'find keys in minutes'},team:{x:8,y:190,w:150,h:62,t:'On-call',s:'incident response'},iam:{x:220,y:190,w:170,h:62,t:'IAM',s:'deactivate the key'},cloud:{x:470,y:190,w:200,h:62,t:'Cloud account',s:'unexpected instances'},trail:{x:220,y:330,w:170,h:62,t:'CloudTrail',s:'what did the key do?'}},
+ steps:[
+ {ph:'The leak'},
+ {a:'dev',b:'gh',m:'commit with AKIA… key',mark:{gh:'warn'},h:'A key reaches a public repository',p:'Push protection would have blocked this commit; it is worth turning on for every repository.'},
+ {a:'gh',b:'bots',m:'public within seconds',h:'Attackers watch public pushes',p:'Automated scanners harvest keys from public repositories, packages and container images, often within minutes.'},
+ {a:'bots',b:'cloud',m:'RunInstances × 50',mark:{cloud:'bad'},h:'Abuse starts fast',p:'Typical abuse: crypto-mining instances, data downloads, new IAM users for persistence.'},
+ {ph:'The response'},
+ {a:'gh',b:'team',m:'secret-scanning alert',h:'Detection',p:'Platform alerts, cloud-provider notifications and billing anomalies are the usual signals.'},
+ {a:'team',b:'iam',m:'deactivate, then delete the key',mark:{cloud:'warn'},h:'Revoke first',p:'Kill the credential before anything else; deleting the commit does not help, because copies already exist.'},
+ {a:'team',b:'trail',m:'review every call by that key',h:'Investigate',p:'Find what was created, read or changed, including new users, keys and roles the attacker may have left behind, and remove them.'},
+ {a:'trail',b:'cloud',m:'clean up, then prevent',mark:{cloud:''},h:'Prevent the next one',p:'Replace long-lived keys with roles and OIDC federation, turn on push protection, and add pre-commit scanning. Then clean the Git history.'}
+ ]},
+iamcross:{
+ nodes:{sts:{x:220,y:44,w:170,h:62,t:'STS',s:'in account B'},trust:{x:470,y:44,w:200,h:62,t:'Role report-reader',s:'account B, trust policy'},app:{x:8,y:190,w:150,h:62,t:'Reporting service',s:'role in account A'},s3:{x:470,y:190,w:200,h:62,t:'S3 bucket',s:'account B'},vendor:{x:220,y:330,w:170,h:62,t:'Third-party vendor',s:'uses an external ID'}},
+ steps:[
+ {ph:'Assuming a role in another account'},
+ {a:'app',b:'sts',m:'AssumeRole report-reader',h:'Ask for the other account’s role',p:'Account A’s role needs an identity policy allowing sts:AssumeRole on that specific role ARN.'},
+ {a:'sts',b:'trust',m:'does the trust policy allow account A’s role?',h:'The trust policy decides who may assume',p:'A role’s trust policy names exactly which principals may assume it. Name the specific role, not the whole account root, where you can.'},
+ {a:'trust',b:'sts',m:'yes',h:'Both sides agree',p:'Cross-account access always needs two yeses: the caller’s permission to ask, and the target’s trust.'},
+ {a:'sts',b:'app',m:'temporary credentials for account B',h:'Credentials scoped to account B',p:'They carry only the permissions of report-reader, for up to an hour by default.'},
+ {a:'app',b:'s3',m:'GetObject with B’s credentials',h:'Use them',p:'Calls are logged in account B’s CloudTrail, with the session name showing who assumed the role.'},
+ {ph:'Third parties'},
+ {a:'vendor',b:'sts',m:'AssumeRole + ExternalId',h:'The confused-deputy problem',p:'When a vendor assumes roles in many customers’ accounts, a unique external ID in the trust policy stops one customer tricking the vendor into accessing another customer’s account.'}
+ ]},
+iamwork:{
+ nodes:{pod:{x:8,y:44,w:150,h:62,t:'Pod',s:'service account orders'},agent:{x:220,y:44,w:170,h:62,t:'Pod Identity agent',s:'on each node'},role:{x:470,y:44,w:200,h:62,t:'IAM role',s:'orders-app'},gha:{x:8,y:190,w:150,h:62,t:'GitHub Actions job',s:'OIDC token'},sts:{x:220,y:190,w:170,h:62,t:'STS',s:'temporary credentials'},dynamo:{x:470,y:190,w:200,h:62,t:'DynamoDB',s:'orders table'},other:{x:8,y:330,w:150,h:62,t:'Other pods',s:'no association'}},
+ steps:[
+ {ph:'Kubernetes workloads'},
+ {a:'pod',b:'agent',m:'credentials for my service account',h:'Identity from the platform',p:'With EKS Pod Identity (or the older IRSA), each Kubernetes service account is associated with an IAM role, so different pods on one node get different permissions.'},
+ {a:'agent',b:'role',m:'association: orders → orders-app',h:'One role per workload',p:'The mapping lives in the cluster’s configuration, not in the application.'},
+ {a:'role',b:'sts',m:'issue session credentials',h:'Short-lived credentials',p:'The SDK picks them up automatically and refreshes them.'},
+ {a:'sts',b:'dynamo',m:'PutItem orders',h:'Least privilege per service',p:'The orders service can write the orders table and nothing else.'},
+ {a:'other',b:'sts',m:'no association: nothing',mark:{other:'bad'},h:'Other pods get nothing',p:'Pods whose service account has no association receive no role. Block the node’s instance metadata from pods so they cannot borrow the node’s role.'},
+ {ph:'CI/CD and other clouds'},
+ {a:'gha',b:'sts',m:'AssumeRoleWithWebIdentity',h:'Federation instead of keys',p:'Any OIDC identity provider (GitHub Actions, GitLab, another cloud, an on-prem identity system) can be trusted to exchange its signed tokens for temporary credentials. Azure workload identity federation and Google workload identity federation work the same way. See the DevOps CI/CD deep dive.'}
+ ]},
+iamlp:{
+ nodes:{dev:{x:8,y:44,w:150,h:62,t:'New service',s:'in development'},broad:{x:220,y:44,w:170,h:62,t:'Starter policy',s:'managed, too broad'},trail:{x:470,y:44,w:200,h:62,t:'CloudTrail',s:'actual API calls'},scp:{x:8,y:190,w:150,h:62,t:'SCP guardrails',s:'organization-wide'},tight:{x:220,y:190,w:170,h:62,t:'Least-privilege policy',s:'12 actions, 2 resources'},aa:{x:470,y:190,w:200,h:62,t:'IAM Access Analyzer',s:'generate, validate, find'},unused:{x:220,y:330,w:170,h:62,t:'Unused access',s:'roles, keys, permissions'}},
+ steps:[
+ {ph:'From broad to least privilege'},
+ {a:'dev',b:'broad',m:'start in a sandbox account',h:'Start broad, but only in a sandbox',p:'Broad managed policies are acceptable while exploring in an isolated account, never in production.'},
+ {a:'broad',b:'trail',m:'record what is actually used',h:'Observe',p:'Run the service through its real workflows and let CloudTrail record every call it makes.'},
+ {a:'trail',b:'aa',m:'generate a policy from activity',h:'Generate',p:'Access Analyzer turns observed activity into a policy listing only the actions used; you then scope resources and add conditions.'},
+ {a:'aa',b:'tight',m:'validate + check for public access',h:'Tighten and validate',p:'Policy validation flags errors and overly broad statements; custom policy checks can block risky policies in CI before deployment.'},
+ {ph:'Guardrails and hygiene'},
+ {a:'scp',b:'tight',m:'deny: other regions, leaving the org, disabling CloudTrail',h:'Guardrails that no one can override',p:'SCPs at the organization level deny dangerous actions for every role in an account, including administrators.'},
+ {a:'aa',b:'unused',m:'unused roles, keys and permissions',h:'Remove what is not used',p:'Review findings regularly and delete stale roles, access keys and permissions. Least privilege is a habit, not a one-off project.'}
+ ]},
+adattack:{
+ nodes:{foot:{x:8,y:44,w:150,h:62,t:'Phished PC',s:'attacker foothold'},dc:{x:220,y:44,w:170,h:62,t:'Domain controller',s:'tier 0'},svc:{x:470,y:44,w:200,h:62,t:'Service account',s:'SPN, old password'},adminpc:{x:8,y:190,w:150,h:62,t:'Helpdesk PC',s:'admin creds cached'},defence:{x:220,y:190,w:170,h:62,t:'Defences',s:'tiering, gMSA, LAPS'},crack:{x:470,y:190,w:200,h:62,t:'Offline guessing',s:'RC4-encrypted ticket'}},
+ steps:[
+ {ph:'Common attack paths (and why they work)'},
+ {a:'foot',b:'dc',m:'any user can request service tickets',h:'Kerberoasting',p:'Any domain user can request a ticket for any service account with an SPN. The ticket is encrypted with that account’s password-derived key.'},
+ {a:'svc',b:'crack',m:'weak password + RC4',mark:{svc:'warn'},h:'Weak service passwords fall offline',p:'If the password is short and the old RC4 encryption is allowed, it can be guessed offline without touching the domain again.'},
+ {a:'foot',b:'adminpc',m:'admin signed in here once',mark:{adminpc:'warn'},h:'Credential theft and reuse',p:'An administrator who signs in to an ordinary workstation leaves reusable credentials in memory: pass-the-hash and pass-the-ticket reuse them to move sideways.'},
+ {ph:'Defences'},
+ {a:'defence',b:'svc',m:'group managed service accounts',mark:{svc:''},h:'gMSA: 120-character rotated passwords',p:'Group managed service accounts get long random passwords that rotate automatically, which makes Kerberoasting impractical. Disable RC4 too: Microsoft began phasing RC4 out of Kerberos defaults with the January 2026 updates.'},
+ {a:'defence',b:'adminpc',m:'tiering + LAPS',mark:{adminpc:''},h:'Admins never touch lower tiers',p:'Tier 0 (domain controllers, identity systems) admins use separate accounts and privileged access workstations. Windows LAPS gives every computer a unique, rotated local administrator password.'},
+ {a:'defence',b:'dc',m:'monitor, protect, restrict',h:'Protect tier 0',p:'Add privileged users to the Protected Users group, restrict NTLM, require LDAP signing, alert on unusual ticket requests (Microsoft Defender for Identity or similar), and rehearse restoring AD from backup.'}
+ ]},
+adldap:{
+ nodes:{svcacct:{x:8,y:44,w:150,h:62,t:'Service account',s:'bind identity for the app'},ou:{x:470,y:44,w:200,h:62,t:'OU=Staff,DC=corp,…',s:'the user’s entry'},app:{x:8,y:190,w:150,h:62,t:'Java web app',s:'on-prem, legacy'},dc:{x:220,y:190,w:170,h:62,t:'Domain controller',s:'LDAPS on port 636'},grp:{x:470,y:190,w:200,h:62,t:'Group app-admins',s:'nested groups'},entra:{x:470,y:330,w:200,h:62,t:'Entra ID',s:'for new apps: OIDC'}},
+ steps:[
+ {ph:'Authenticating a user with LDAP'},
+ {a:'svcacct',b:'dc',m:'bind over LDAPS',h:'Connect securely',p:'Always LDAPS (636) or StartTLS: plain LDAP sends passwords in clear. Domain controllers increasingly require LDAP signing and channel binding.'},
+ {a:'app',b:'dc',m:'search (sAMAccountName=alice)',h:'Find the user',p:'The app searches for the user by login name to get their distinguished name.'},
+ {a:'dc',b:'ou',m:'CN=Alice Ng,OU=Staff,…',h:'Directory entries',p:'Every object has a distinguished name built from its place in the tree of organizational units.'},
+ {a:'app',b:'dc',m:'bind as Alice with her password',h:'The bind is the password check',p:'A successful bind proves the password; the app never stores it. Escape user input in search filters to prevent LDAP injection.'},
+ {a:'dc',b:'grp',m:'tokenGroups (nested)',h:'Group membership for authorization',p:'Map groups to app roles. Use tokenGroups or the matching-rule-in-chain filter to include nested groups.'},
+ {ph:'For anything new'},
+ {a:'dc',b:'entra',m:'prefer OIDC or SAML',h:'Federate instead',p:'New and cloud apps should not see passwords at all: they redirect users to Entra ID (or AD FS) with OIDC or SAML, which also brings MFA and conditional access. See the Auth series.'}
+ ]},
+adhybrid:{
+ nodes:{user:{x:8,y:44,w:150,h:62,t:'Alice',s:'laptop, Entra-joined'},saas:{x:470,y:44,w:200,h:62,t:'Microsoft 365, SaaS',s:'OIDC and SAML apps'},ad:{x:8,y:190,w:150,h:62,t:'On-prem AD',s:'source of identities'},sync:{x:220,y:190,w:170,h:62,t:'Entra Connect',s:'or Cloud Sync'},entra:{x:470,y:190,w:200,h:62,t:'Microsoft Entra ID',s:'cloud identity provider'},ca:{x:470,y:330,w:200,h:62,t:'Conditional Access',s:'MFA, device, risk'}},
+ steps:[
+ {ph:'One identity, two worlds'},
+ {a:'ad',b:'sync',m:'users, groups, password hash sync',h:'Synchronize',p:'Entra Connect (or the lighter Cloud Sync) copies users and groups to the cloud. Password hash synchronization sends a hash of the password hash, so users keep one password and can sign in even if on-prem AD is down.'},
+ {a:'sync',b:'entra',m:'objects created and updated',h:'A cloud copy of each user',p:'Alternatives are pass-through authentication (the cloud asks an on-prem agent) or federation with AD FS, which more and more organizations are retiring.'},
+ {ph:'Signing in to a cloud app'},
+ {a:'user',b:'saas',m:'open Outlook on the web',h:'The app redirects',p:'Cloud apps trust Entra ID, not AD directly.'},
+ {a:'saas',b:'entra',m:'OIDC or SAML request',h:'Entra ID authenticates',p:'On a joined device the Primary Refresh Token gives seamless single sign-on; elsewhere, password or passkey plus MFA.'},
+ {a:'entra',b:'ca',m:'evaluate policy',h:'Conditional Access',p:'Policies decide per sign-in: require MFA, a compliant device, a trusted location, or block high-risk sign-ins.'},
+ {a:'entra',b:'saas',m:'token',h:'Signed in',p:'The app receives a token; it never sees the password. On-prem apps keep using Kerberos with the same accounts.'}
  ]}
 };

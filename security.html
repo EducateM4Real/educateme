@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security</title>
+<meta name="claude:search" content="An animated explainer series on security fundamentals for engineers: encryption (symmetric, asymmetric, hashing, signatures), certificates and PKI with OpenSSL, secrets management with Vault, OpenBao and cloud secrets managers, cloud IAM policy evaluation, and Active Directory with Kerberos, Group Policy and Entra ID. Deep dives cover AES-GCM, envelope encryption with KMS, HMAC webhook signing, running an internal CA, certificate formats and OpenSSL troubleshooting, Vault internals, secret rotation, leaked-key response, cross-account roles, workload identity, least privilege, AD attack paths and defences, LDAP integration and hybrid identity.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+<style>
+.route{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));max-width:1100px;position:relative}
+.route::before{content:"";position:absolute;left:10%;right:10%;top:21px;height:4px;background:var(--mag);border-radius:2px}
+.route a{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 6px;min-height:44px}
+.route i{font-style:normal;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:4px solid var(--mag);font-weight:800;font-size:17px;color:var(--mag)}
+.route strong{font-weight:800;font-size:15px;line-height:1.2}
+.route span{font-size:13px;color:var(--muted)}
+.route a:hover i,.route a:focus-visible i{background:var(--mag);color:#fff}
+.route a:focus-visible{outline:none}
+.back{display:inline-block;margin-bottom:14px;font-weight:600}
+.morerow{display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 24px}
+.morerow .more{margin:0}
+@media(max-width:800px){.route{grid-template-columns:minmax(0,1fr);gap:4px}.route::before{left:21px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.route a{grid-template-columns:46px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;column-gap:14px}.route a span{grid-column:2}.route i{grid-row:span 2}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<a class="back" href="index.html">← All explainers</a>
+<h1>Security</h1>
+<p>Five building blocks that show up in every production system: encryption, certificates, secrets, cloud permissions and the corporate directory. Each chapter has a deep dive. Sign-in protocols (sessions, JWT, OAuth, OIDC, SAML) are in the <a href="auth.html">Auth series</a>, and the TLS handshake is in <a href="protocols.html#nptls">Internet protocols</a>.</p>
+<nav aria-label="Chapters"><ol class="route">
+<li><a href="#sccrypto"><i>1</i><strong>Encryption</strong><span>keys, hashes, signatures</span></a></li><li><a href="#scpki"><i>2</i><strong>Certificates</strong><span>PKI and OpenSSL</span></a></li><li><a href="#scsecrets"><i>3</i><strong>Secrets</strong><span>Vault, rotation</span></a></li><li><a href="#sciam"><i>4</i><strong>Cloud IAM</strong><span>roles and policies</span></a></li><li><a href="#scad"><i>5</i><strong>Active Directory</strong><span>Kerberos, Entra ID</span></a></li>
+</ol></nav>
+</div></header>
+
+<section class="band sec" id="sccrypto"><div class="wrap">
+<h2>1. Encryption, hashing and signatures</h2>
+<p class="lede">Three tools with different jobs. Symmetric encryption keeps data secret and is fast; asymmetric cryptography solves the problem of sharing keys and proving identity; hashes and signatures prove data has not changed. Real systems combine all three.</p>
+<a class="more" href="sec-crypto.html">Deep dive: AES-GCM done right, envelope encryption with KMS, HMAC webhook signing →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="sccrypto"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Alice encrypts a message with a random AES key, wraps that key with Bob's public key and sends both; Bob unwraps the key with his private key. Alice signs a hash of the message, and Bob verifies it with her public key."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Encryption at rest and in transit</dt><dd>At rest: data on disks, in databases and backups. In transit: data on the network, protected by TLS. You need both.</dd><dt>Hash vs MAC vs signature</dt><dd>A hash detects accidental change; a MAC (such as HMAC) needs a shared secret; a signature uses a private key and anyone can verify it.</dd><dt>Post-quantum</dt><dd>ML-KEM (key exchange) and ML-DSA (signatures) are the new NIST standards; browsers and OpenSSL already use hybrid ML-KEM key exchange.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="scpki"><div class="wrap">
+<h2>2. Certificates and PKI with OpenSSL</h2>
+<p class="lede">A certificate binds a name to a public key, vouched for by a certificate authority. Public CAs serve websites; internal CAs serve service-to-service TLS, VPNs, devices and code signing. OpenSSL is the toolkit for creating, inspecting and debugging all of it.</p>
+<div class="morerow"><a class="more" href="sec-pki.html">Deep dive: running an internal CA, file formats, debugging with OpenSSL →</a><a class="more" href="proto-tls.html">Related: certificate validation and mutual TLS →</a></div>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="scpki"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A private key is generated, a certificate signing request is created and submitted to a CA, the signed certificate and chain are installed on the web server, and a client verifies the chain against its trust store."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>PKI</dt><dd>Public key infrastructure: the CAs, policies, certificates and revocation that let strangers trust public keys.</dd><dt>CSR</dt><dd>Certificate signing request: your public key and names, signed by your private key, sent to a CA.</dd><dt>OpenSSL</dt><dd>The most widely used TLS and crypto library and command-line tool. 4.1 (October 2026) is the newest feature release; 3.5 is the long-term support line, supported until 2030.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="scsecrets"><div class="wrap">
+<h2>3. Secrets management</h2>
+<p class="lede">Passwords, API keys and tokens do not belong in code, images or config files. A secrets manager stores them encrypted, hands them only to authenticated workloads, logs every access and, best of all, issues short-lived credentials that expire on their own.</p>
+<a class="more" href="sec-secrets.html">Deep dive: Vault and OpenBao inside, rotation without downtime, responding to a leaked key →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="scsecrets"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A pod authenticates to Vault with its Kubernetes service-account token, receives a one-hour database user created on demand, every access is audited, the user is dropped when the lease ends, and secret scanning catches a key committed to Git."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Secret zero</dt><dd>The first credential needed to fetch all the others. Solve it with platform identity (Kubernetes, cloud roles, OIDC), not with another password.</dd><dt>Dynamic secret</dt><dd>A credential generated on request with a lease, unique to one consumer, revoked automatically.</dd><dt>Options</dt><dd>HashiCorp Vault (IBM, Business Source License), OpenBao (open-source fork), AWS Secrets Manager, Azure Key Vault, Google Secret Manager, Infisical, Doppler.</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="sciam"><div class="wrap">
+<h2>4. Cloud IAM: who can do what</h2>
+<p class="lede">In the cloud, every API call is an authorization decision. Identity and access management ties identities (people, roles, workloads) to policies, and evaluates them on every single request. AWS is shown; Azure RBAC and Google Cloud IAM follow the same ideas.</p>
+<a class="more" href="sec-iam.html">Deep dive: cross-account roles, workload identity, least privilege in practice →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="sciam"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A Lambda function gets temporary credentials for its role from STS, calls S3, and IAM evaluates the organization SCP, the identity policy and the bucket policy before allowing it; CloudTrail logs the call."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Principal</dt><dd>Who is acting: a user, a role session, a service or a federated identity.</dd><dt>Least privilege</dt><dd>Only the actions and resources a principal actually needs, and only for as long as it needs them.</dd><dt>Policy evaluation</dt><dd>Default deny; an explicit deny always wins; otherwise an applicable allow is needed, within every guardrail (SCPs, permission boundaries, session policies).</dd></dl></div></div>
+</div></section>
+
+<section class="band sec" id="scad"><div class="wrap">
+<h2>5. Active Directory</h2>
+<p class="lede">Active Directory is still the identity backbone of most companies: the directory of users and computers, Kerberos single sign-on, and Group Policy for managing machines. Today it usually runs in hybrid with Microsoft Entra ID for cloud apps.</p>
+<a class="more" href="sec-ad.html">Deep dive: attack paths and defences, LDAP for applications, hybrid identity with Entra ID →</a>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="scad"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A laptop proves the user's password to the domain controller and receives a ticket-granting ticket, asks for a service ticket for a file server and presents it for single sign-on; Group Policy configures the laptop, and AD synchronizes to Microsoft Entra ID."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol>
+<dl class="terms"><dt>Domain and forest</dt><dd>A domain is one administrative and replication boundary; a forest is a set of domains that trust each other, and the real security boundary.</dd><dt>Organizational unit (OU)</dt><dd>A folder in the directory for delegating administration and linking Group Policy.</dd><dt>Entra ID</dt><dd>Microsoft’s cloud identity service (formerly Azure AD). Not “AD in the cloud”: it speaks OIDC, SAML and OAuth, not LDAP and Kerberos.</dd></dl></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Which algorithm to use, and the commands you will reach for most.</p>
+<div class="refgrid">
+<div class="wide"><h3>Choosing algorithms (2026)</h3><div class="tbl"><table><thead><tr><th>Purpose</th><th>Use</th><th>Avoid</th></tr></thead><tbody>
+<tr><td>Encrypting data</td><td>AES-256-GCM, ChaCha20-Poly1305</td><td>DES, 3DES, RC4, AES-ECB, unauthenticated CBC</td></tr>
+<tr><td>Key exchange</td><td>X25519, ECDHE P-256; hybrid X25519MLKEM768</td><td>Static RSA key exchange, small DH groups</td></tr>
+<tr><td>Signatures</td><td>Ed25519, ECDSA P-256, RSA-PSS ≥ 3072; ML-DSA emerging</td><td>RSA-1024, DSA, SHA-1 signatures</td></tr>
+<tr><td>Hashing</td><td>SHA-256, SHA-384, SHA-3, BLAKE2/3</td><td>MD5, SHA-1</td></tr>
+<tr><td>Passwords</td><td>Argon2id, scrypt, bcrypt, PBKDF2 (FIPS)</td><td>Any fast hash, with or without salt</td></tr>
+<tr><td>Message authentication</td><td>HMAC-SHA256</td><td>Hash(secret + message)</td></tr>
+<tr><td>Random values</td><td>The OS CSPRNG (SecureRandom, secrets, crypto.getRandomValues)</td><td>Math.random, java.util.Random</td></tr>
+</tbody></table></div><p>Do not write your own crypto. Use a high-level library (libsodium, Tink, your platform’s KMS) and the defaults it chooses.</p></div>
+<div class="wide"><h3>Everyday commands</h3><div class="codebox"><pre><code># OpenSSL: key, CSR, inspect, verify
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out server.key
+openssl req -new -key server.key -subj "/CN=api.internal" -addext "subjectAltName=DNS:api.internal" -out server.csr
+openssl x509 -in server.crt -noout -subject -issuer -dates -ext subjectAltName
+openssl verify -CAfile root.pem -untrusted intermediate.pem server.crt
+openssl rand -base64 32                       # a random 256-bit secret
+
+# Secrets
+vault kv get secret/orders/stripe             # also: bao kv get … (OpenBao)
+aws secretsmanager get-secret-value --secret-id prod/orders/db
+
+# IAM
+aws sts get-caller-identity                   # who am I right now?
+aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::123456789012:role/orders-app \
+    --action-names s3:GetObject --resource-arns arn:aws:s3:::orders-archive/2026/report.csv
+
+# Active Directory (PowerShell, RSAT)
+Get-ADUser alice -Properties memberOf, lastLogonDate
+klist                                         # Kerberos tickets on this machine
+nltest /dsgetdc:corp.example                  # which domain controller am I using?</code></pre></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources">
+<li><a href="https://csrc.nist.gov/projects/post-quantum-cryptography">NIST: Post-quantum cryptography (FIPS 203, 204, 205)</a></li>
+<li><a href="https://openssl-library.org/post/2026-04-14-openssl-40-final-release/">OpenSSL 4.0 final release (April 2026)</a></li>
+<li><a href="https://developer.hashicorp.com/vault/docs">HashiCorp Vault documentation</a></li>
+<li><a href="https://openbao.org/">OpenBao</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">AWS: IAM policy evaluation logic</a></li>
+<li><a href="https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview">Microsoft: Kerberos authentication overview</a></li>
+<li><a href="https://techcommunity.microsoft.com/blog/windows-itpro-blog/advancing-windows-security-disabling-ntlm-by-default/4489526">Microsoft: Disabling NTLM by default (2026)</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">OWASP: Secrets management cheat sheet</a></li>
+</ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Versions and recommendations checked in December 2026; account numbers and names are samples. <a href="index.html">Back to all explainers</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>

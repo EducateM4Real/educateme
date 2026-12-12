@@ -30,6 +30,7 @@ from specs_db import SPECS6 as DB_SPECS  # noqa: E402
 from specs_messaging import SPECS7 as MSG_SPECS  # noqa: E402
 from specs_distributed import SPECS8 as DIST_SPECS  # noqa: E402
 from specs_protocols import SPECS9 as PROTO_SPECS  # noqa: E402
+from specs_security import SPECS10 as SEC_SPECS  # noqa: E402
 
 FONT = ('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">')
@@ -134,6 +135,11 @@ def main():
     for s in PROTO_SPECS:
         html = page(s, f"protocols.html#{s['anchor']}", f"Internet protocols: {s['chname']}",
                     'Standards and limits checked in December 2026; addresses are from the documentation ranges.')
+        (ROOT / s['file']).write_text(html, encoding='utf-8')
+        print('wrote', s['file'])
+    for s in SEC_SPECS:
+        html = page(s, f"security.html#{s['anchor']}", f"Security: {s['chname']}",
+                    'Versions and recommendations checked in December 2026; account numbers and names are samples.')
         (ROOT / s['file']).write_text(html, encoding='utf-8')
         print('wrote', s['file'])
 

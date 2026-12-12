@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PKI and OpenSSL</title>
+<meta name="claude:search" content="Deep dive: PKI and OpenSSL in practice. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="security.html#scpki">← Security: Certificates and PKI</a>
+<h1>Deep dive: PKI and OpenSSL in practice</h1>
+<p>Designing an internal certificate authority that survives a key leak, the certificate and key file formats every platform wants differently, and a systematic way to debug certificate errors with openssl s_client.</p>
+<nav class="pills" aria-label="On this page"><a href="#pkiint">Running an internal CA</a><a href="#pkiformats">File formats and keystores</a><a href="#pkidebug">Debugging certificate errors</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="pkiint"><div class="wrap">
+<h2>Running an internal CA</h2>
+<p class="lede">An offline root, an online intermediate and short-lived, automatically renewed leaf certificates.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="pkiint"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="An offline root signs an intermediate and is installed in trust stores; the intermediate signs leaf certificates renewed by cert-manager; a compromised key is revoked through the CRL."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="pkiformats"><div class="wrap">
+<h2>File formats and keystores</h2>
+<p class="lede">PEM, DER, PKCS#12, Java keystores and the Windows store hold the same things in different wrappers.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="pkiformats"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="PEM files feed nginx, openssl converts them to DER and PKCS#12, the PKCS#12 file is imported into a Java keystore, and into the Windows certificate store."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="pkidebug"><div class="wrap">
+<h2>Debugging certificate errors</h2>
+<p class="lede">Four causes account for almost every failed handshake. openssl s_client tells you which.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="pkidebug"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="openssl s_client connects with SNI and reads the verify result, then checks for a missing intermediate, an expired certificate, a name mismatch and an untrusted private root."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>OpenSSL command cheat sheet</h3><div class="codebox"><pre><code># Keys and requests
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out server.key
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out server.key
+openssl req -new -key server.key -out server.csr \
+  -subj &quot;/CN=api.internal&quot; -addext &quot;subjectAltName=DNS:api.internal,DNS:api&quot;
+openssl req -in server.csr -noout -text                  # inspect a CSR
+
+# A tiny lab CA (use step-ca, OpenBao PKI or a cloud CA for real ones)
+openssl req -x509 -new -key ca.key -days 3650 -subj &quot;/CN=Lab Root&quot; -out ca.pem
+openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial \
+  -days 90 -copy_extensions copy -out server.crt
+
+# Inspect and verify
+openssl x509 -in server.crt -noout -subject -issuer -dates -serial -ext subjectAltName
+openssl verify -CAfile ca.pem -untrusted intermediate.pem server.crt
+openssl x509 -noout -modulus -in server.crt | openssl sha256   # RSA: key and cert match?
+openssl rsa  -noout -modulus -in server.key | openssl sha256   #   (compare the two hashes)
+
+# Live servers
+openssl s_client -connect api.internal:443 -servername api.internal -showcerts &lt;/dev/null
+openssl s_client -connect smtp.example.com:587 -starttls smtp &lt;/dev/null
+
+# Conversions
+openssl x509 -in cert.pem -outform der -out cert.der
+openssl pkcs12 -export -inkey server.key -in server.crt -certfile chain.pem -out server.p12
+openssl pkcs12 -in server.p12 -nodes -out all.pem               # back to PEM
+keytool -importkeystore -srckeystore server.p12 -srcstoretype PKCS12 -destkeystore app.jks</code></pre></div></div><div><h3>Formats at a glance</h3><div class="tbl"><table><thead><tr><th>Extension</th><th>Contents</th><th>Used by</th></tr></thead><tbody><tr><td>.pem .crt .cer (text)</td><td>Certificates and/or keys, base64 with BEGIN/END lines</td><td>Linux, nginx, Apache, most tools</td></tr><tr><td>.der .cer (binary)</td><td>One certificate, binary</td><td>Windows, Java, some devices</td></tr><tr><td>.key</td><td>Private key, usually PEM (PKCS#8)</td><td>Servers</td></tr><tr><td>.csr</td><td>Certificate signing request</td><td>Sent to a CA</td></tr><tr><td>.p12 .pfx</td><td>Key + certificate + chain, password-protected</td><td>Windows, Java, moving identities</td></tr><tr><td>.jks</td><td>Legacy Java keystore</td><td>Old Java apps (prefer PKCS12)</td></tr><tr><td>.crl</td><td>Certificate revocation list</td><td>Clients checking revocation</td></tr></tbody></table></div></div><div><h3>verify return codes you will meet</h3><div class="tbl"><table><thead><tr><th>Code</th><th>Meaning</th><th>Usual fix</th></tr></thead><tbody><tr><td>0</td><td>OK</td><td>Nothing</td></tr><tr><td>2 / 20</td><td>Unable to get (local) issuer certificate</td><td>Serve the full chain; add the intermediate</td></tr><tr><td>10</td><td>Certificate has expired</td><td>Renew; automate; check the client clock</td></tr><tr><td>18</td><td>Self-signed certificate</td><td>Use a CA-issued certificate, or trust it explicitly in tests</td></tr><tr><td>19</td><td>Self-signed certificate in chain</td><td>Add your private root to the client trust store</td></tr><tr><td>62</td><td>Hostname mismatch (with -verify_hostname)</td><td>Add the name to subjectAltName</td></tr></tbody></table></div></div><div><h3>OpenSSL versions (December 2026)</h3><div class="tbl"><table><thead><tr><th>Version</th><th>Status</th></tr></thead><tbody><tr><td>4.1</td><td>Latest feature release (October 2026), adds DTLS 1.3</td></tr><tr><td>4.0</td><td>April 2026; removed ENGINEs and SSL 3.0, added Encrypted Client Hello; supported to May 2027</td></tr><tr><td>3.5</td><td>Long-term support until April 2030; ML-KEM, ML-DSA, server-side QUIC</td></tr><tr><td>3.0</td><td>End of life since September 2026</td></tr><tr><td>1.1.1 and older</td><td>End of life (paid extended support only)</td></tr></tbody></table></div><p>Next LTS: 4.2, planned for April 2027. Check <code>openssl version</code> on every base image.</p></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://docs.openssl.org/master/man1/">OpenSSL documentation (manual pages)</a></li><li><a href="https://openssl-library.org/post/2026-04-14-openssl-40-final-release/">OpenSSL 4.0 release announcement</a></li><li><a href="https://openssl-library.org/policies/releasestrat/">OpenSSL release strategy and support dates</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc5280">RFC 5280: X.509 certificate and CRL profile</a></li><li><a href="https://smallstep.com/docs/step-ca/">Smallstep: step-ca, an open-source private CA</a></li><li><a href="https://cert-manager.io/docs/">cert-manager documentation</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Versions and recommendations checked in December 2026; account numbers and names are samples. <a href="security.html#scpki">Security: Certificates and PKI</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>

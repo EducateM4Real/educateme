@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Active Directory</title>
+<meta name="claude:search" content="Deep dive: Active Directory security and integration. An animated explainer page with 3 step-by-step diagrams where a magenta token carries real protocol messages between components, followed by reference tables, code samples and sources. Part of an EducateMe series; styled like a survey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="diagrams.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<a class="back" href="security.html#scad">← Security: Active Directory</a>
+<h1>Deep dive: Active Directory security and integration</h1>
+<p>The attack paths that turn one phished laptop into a domain compromise, and the defences that close them; how applications authenticate against AD with LDAP; and how AD and Microsoft Entra ID work together for cloud sign-in.</p>
+<nav class="pills" aria-label="On this page"><a href="#adattack">Attack paths and defences</a><a href="#adldap">Applications and LDAP</a><a href="#adhybrid">Hybrid identity with Entra ID</a><a href="#reference">Reference</a></nav>
+</div></header>
+
+<section class="band sec" id="adattack"><div class="wrap">
+<h2>Attack paths and defences</h2>
+<p class="lede">Why attackers love Active Directory, and the handful of controls that stop the common paths.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="adattack"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="From a phished workstation an attacker requests service tickets for an account with a weak password and reuses an administrator’s cached credentials; group managed service accounts, tiering, LAPS and tier-0 protection close these paths."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="adldap"><div class="wrap">
+<h2>Applications and LDAP</h2>
+<p class="lede">How a legacy app checks a password and reads group membership, and why new apps should federate instead.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="adldap"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="A service account binds to a domain controller over LDAPS, the app searches for the user, binds as the user to check the password, reads nested group membership, and new apps use OIDC with Entra ID."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band sec" id="adhybrid"><div class="wrap">
+<h2>Hybrid identity with Entra ID</h2>
+<p class="lede">One set of accounts for on-prem Kerberos and cloud OIDC.</p>
+<div class="grid"><div class="figcol"><div class="card fig" data-k="adhybrid"><div class="figwrap"><svg viewBox="0 0 720 440" role="img" aria-label="Entra Connect synchronizes users and password hashes from AD to Entra ID; a cloud app redirects Alice to Entra ID, Conditional Access requires MFA and a compliant device, and the app receives a token."></svg></div><div class="cap"></div></div></div>
+<div><ol class="steps"></ol></div></div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>Reference</h2>
+<p>Tables, settings and code to keep beside you while building.</p>
+<div class="refgrid"><div class="wide"><h3>Hardening checklist</h3><ul><li>Tier your administration: separate admin accounts, privileged access workstations for tier 0, and no domain admin logons on ordinary machines.</li><li>Use group managed service accounts (gMSA) for services; find and fix accounts with SPNs and old passwords.</li><li>Deploy Windows LAPS so every machine has a unique, rotated local administrator password.</li><li>Put privileged users in Protected Users; keep Domain Admins nearly empty.</li><li>Disable NTLMv1 now and audit NTLM use; disable RC4 for Kerberos.</li><li>Require LDAP signing and channel binding; use LDAPS.</li><li>Monitor with Microsoft Defender for Identity or equivalent; alert on unusual Kerberos and replication requests.</li><li>Back up AD (including offline copies) and practise a forest recovery.</li></ul></div><div><h3>Kerberos vs NTLM vs modern protocols</h3><div class="tbl"><table><thead><tr><th></th><th>Kerberos</th><th>NTLM</th><th>OIDC / SAML (Entra ID)</th></tr></thead><tbody><tr><td>Where</td><td>Inside the domain</td><td>Legacy fallback</td><td>Cloud and web apps</td></tr><tr><td>Proof</td><td>Tickets from the KDC</td><td>Challenge-response with password hash</td><td>Signed tokens from an identity provider</td></tr><tr><td>Mutual authentication</td><td>Yes</td><td>No</td><td>Yes (TLS + signed tokens)</td></tr><tr><td>MFA</td><td>Via smart cards / Windows Hello</td><td>No</td><td>Yes, with Conditional Access</td></tr><tr><td>Status</td><td>Current; RC4 being removed</td><td>Deprecated; NTLMv1 SSO blocked from Oct 2026; off by default in the next Windows Server</td><td>The direction of travel</td></tr></tbody></table></div></div><div><h3>Useful PowerShell</h3><div class="codebox"><pre><code># accounts with SPNs (Kerberoasting candidates) and their password age
+Get-ADUser -Filter {ServicePrincipalName -like &quot;*&quot;} -Properties ServicePrincipalName, PasswordLastSet |
+  Select Name, PasswordLastSet
+
+# who is in the most privileged groups (recursive)
+Get-ADGroupMember &quot;Domain Admins&quot; -Recursive | Select Name, objectClass
+
+# stale computer accounts
+Search-ADAccount -AccountInactive -ComputersOnly -TimeSpan 90.00:00:00
+
+# group managed service account
+New-ADServiceAccount -Name svc-orders -DNSHostName svc-orders.corp.example `
+  -PrincipalsAllowedToRetrieveManagedPassword &quot;Orders-Servers&quot;
+
+# Kerberos tickets and encryption types on this machine
+klist</code></pre></div></div><div><h3>AD vs Entra ID</h3><div class="tbl"><table><thead><tr><th></th><th>Active Directory</th><th>Microsoft Entra ID</th></tr></thead><tbody><tr><td>Runs</td><td>Domain controllers you manage</td><td>Microsoft-run cloud service</td></tr><tr><td>Protocols</td><td>Kerberos, LDAP, NTLM</td><td>OIDC, OAuth 2.0, SAML, SCIM</td></tr><tr><td>Structure</td><td>Forest, domains, OUs</td><td>Flat tenant, administrative units</td></tr><tr><td>Device management</td><td>Group Policy</td><td>Intune</td></tr><tr><td>Typical use</td><td>File servers, on-prem apps, Windows logon</td><td>Microsoft 365, SaaS, cloud apps, Conditional Access</td></tr></tbody></table></div></div>
+<div class="wide"><h3>Sources</h3><ul class="sources"><li><a href="https://learn.microsoft.com/en-us/security/privileged-access-workstations/overview">Microsoft: Securing privileged access (tiering)</a></li><li><a href="https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-managed-service-accounts/group-managed-service-accounts/group-managed-service-accounts-overview">Microsoft: Group managed service accounts</a></li><li><a href="https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-overview">Microsoft: Windows LAPS</a></li><li><a href="https://techcommunity.microsoft.com/blog/windows-itpro-blog/advancing-windows-security-disabling-ntlm-by-default/4489526">Microsoft: Advancing Windows security, disabling NTLM by default</a></li><li><a href="https://support.microsoft.com/help/5066470">Microsoft: Manage NTLMv1 changes (October 2026 enforcement)</a></li><li><a href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/whatis-azure-ad-connect">Microsoft: What is Microsoft Entra Connect?</a></li><li><a href="https://attack.mitre.org/techniques/T1558/">MITRE ATT&amp;CK: Steal or Forge Kerberos Tickets (T1558)</a></li></ul></div>
+</div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Versions and recommendations checked in December 2026; account numbers and names are samples. <a href="security.html#scad">Security: Active Directory</a></div></footer>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="site-tools.js"></script>
+</body>
+</html>
